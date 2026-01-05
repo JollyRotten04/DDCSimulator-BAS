@@ -2,6 +2,12 @@
 /* Simulation of a Rudimentary Building Automation System Direct Digital Control (DDC) System that implements Priority Checking 
 and is capable of Safety Interlock Logic for dynamic control of building edge-devices */
 
+// Test Cases:
+// 1. Normal Operation: Room temperature starts at 70°F, fan should turn on when temperature exceeds 74°F and turn off when it drops below 70°F.
+// 2. Smoke Alarm Activation: When the smoke alarm is activated, the fan should turn off immediately regardless of the room temperature.
+// 3. Sensor Failure: If the room temperature sensor fails (e.g., reports an out-of-bounds value), the system should trigger a sensor failure alarm and turn on the fan as a safety measure.
+// 4. Fan Failure: If the fan fails to turn on while startFan variable is active for two consecutive cycles, the system should trigger a fan failure alarm and turn off the fan.   
+
 
 public class BasSimulation {
 
@@ -15,123 +21,67 @@ public class BasSimulation {
     public static boolean fanFailureAlarm = false;
     public static boolean sensorFailureAlarm = false;
 
+    // Constants
+    public static int minOffOnCycles = 3; // Minimum number of cycles to wait before turning the fan on or off to prevent short-cycling
+
     // State class to keep track of cycles 
     public static class SystemState {
-        public int i = 0;
+        public int i = 0; // Cycle counter for fan failure detection
+        public int minCycleCounter = 0; // Counter to track minimum off/on cycles
     }
 
     public static void toggleFan(BasSimulation.SystemState state) throws InterruptedException{
 
-        // If fan is turned off
-        if(!fanRunning){
 
-            if (smokeAlarm) {
-                startFan = false; // Keep fan off if smoke alarm is on
-                fanRunning = false;
-            }
-
-            else if (roomTemperatureF < 40 || roomTemperatureF > 110) {
-                sensorFailureAlarm = true; // Trigger sensor failure alarm
-                startFan = true; // Override to turn on the fan (better to have on than off in case of sensor failure)
-                fanRunning = true;
-                System.out.println("Sensor Failure Alarm is ON!" + '\n');
-            }
-
-            else{
-
-                if(roomTemperatureF >= 70 && roomTemperatureF <= 74){
-                    roomTemperatureF += 3;
-                    System.out.println("Fan status: " +  (startFan ? "ON" : "OFF") + '\n');
-                }
-
-                else if(roomTemperatureF > 74){
-
-                    if (fanFailureAlarm) {
-                        // Do nothing, just catch the condition to exit from the if-else block
-                    }
-
-                    else{
-                        startFan = true; // Wait for two cycles first before checking
-                        fanRunning = true;
-                    }
-
-
-                    // Emulate increasing temperature when fan is off
-                    if (fanFailureAlarm) {
-                        roomTemperatureF += 1;
-                    }
-
-                    else{
-                        roomTemperatureF -= 0.5; // Decrease temperature slightly to simulate fluctuation
-                    }
-                }
-            }
+        // Check the alarms first (highest priority)
+        // Smoke Alarm
+        if (smokeAlarm) {
+            startFan = false; // Keep fan off if smoke alarm is on
+            fanRunning = false;
         }
 
-        // If fan is turned on
-        else {
+        // Sensor Failure Alarm
+        else if (roomTemperatureF < 40 || roomTemperatureF > 110) {
+            sensorFailureAlarm = true; // Trigger sensor failure alarm
+            startFan = true; // Override to turn on the fan (better to have on than off in case of sensor failure)
+            fanRunning = true;
+            System.out.println("Sensor Failure Alarm is ON!" + '\n');
+        }
 
-            if(smokeAlarm) {
+        // Fan Failure Alarm
+        else if(fanFailureAlarm){
+            startFan = false; // Shut down fan to protect the system from damage
+            fanRunning = false;
+        }
+
+        // Normal Operation
+        else{
+
+            // Temperature Increment and Decrement Logic to Simulate Temperature Fluctuation
+            if(roomTemperatureF < 70 && fanRunning){
                 startFan = false;
                 fanRunning = false;
-                System.out.println("Smoke alarm is ON. Fan turned OFF." + '\n');
+            }
+
+            else if(roomTemperatureF > 74 && !fanRunning){
+                startFan = true;
+                fanRunning = true;
+                roomTemperatureF -= 0.5;
+            }
+
+            // Check if fan is running or not and increment/decrement temperature accordingly
+            if(fanRunning){
+                roomTemperatureF -= 0.5;
                 System.out.println("Fan status: " +  (startFan ? "ON" : "OFF") + '\n');
             }
 
             else{
-                
-                if(roomTemperatureF >= 70 && roomTemperatureF <= 74){
-                    roomTemperatureF -= 0.5;
-                    System.out.println("Fan status: " +  (startFan ? "ON" : "OFF") + '\n');
-                }
-
-                // To check if fan has failed after being ON for two cycles
-                else if (roomTemperatureF > 74 && !sensorFailureAlarm){
-
-                    // Wait two cycles before checking for fan failure
-                    if (!(state.i == 2)) {
-                        state.i++;
-
-                        // System.out.println("I: " + state.i);
-                        System.out.println("Fan status: " +  (startFan ? "ON" : "OFF") + '\n');
-                    }
-
-                    else{
-
-                        // fanRunning = false;
-
-                        // Check for fan failure
-                        if(startFan && !fanRunning){ 
-                            fanFailureAlarm = true; // Trigger the fan failure alarm
-                            startFan = false; // Override to turn off the fan in case of error
-                            System.out.println("Fan Failure Alarm is ON!" + '\n');
-                        }
-
-                        else{
-                            state.i = 0; // Reset cycle counter
-                        }
-                    }
-
-                    roomTemperatureF -= 0.5; // Decrease temperature slightly to simulate fluctuation
-                }
-
-                else{
-                    
-                    if(roomTemperatureF < 70 && !sensorFailureAlarm){
-                        startFan = false;
-                        fanRunning = false;
-                        roomTemperatureF += 0.5;
-                        System.out.println("Fan status: " +  (startFan ? "ON" : "OFF") + '\n');
-                    }
-
-                    else{
-                        System.out.println("Sensor Failure Detected. Fan switched to ON as fallback! \n");
-                    }
-                }
+                roomTemperatureF += 1;
+                System.out.println("Fan status: " +  (startFan ? "ON" : "OFF") + '\n');
             }
         }
 
-        Thread.sleep(4000);
+        Thread.sleep(500);
     }
 
     public static void main(String [] args) throws InterruptedException{
@@ -141,6 +91,7 @@ public class BasSimulation {
         while(true){
 
             System.out.println("Room Temperature: " + roomTemperatureF + " Fahrenheit");
+            // System.out.println("Minimum Off/On Cycle Counter: " + state.minCycleCounter);
 
             toggleFan(state);
         }
