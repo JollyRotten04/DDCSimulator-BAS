@@ -13,10 +13,10 @@ public class BasSimulation {
 
     // Define initial values
     public static boolean startFan = false; 
-    public static double roomTemperatureF = 70;
+    public static double roomTemperatureF = 10;
 
     // Alarms
-    public static boolean smokeAlarm = false;
+    public static boolean smokeAlarm = true;
     public static boolean fanRunning = false;
     public static boolean fanFailureAlarm = false;
     public static boolean sensorFailureAlarm = false;
@@ -32,12 +32,17 @@ public class BasSimulation {
 
     public static void toggleFan(BasSimulation.SystemState state) throws InterruptedException{
 
-
         // Check the alarms first (highest priority)
-        // Smoke Alarm
-        if (smokeAlarm) {
+        // Smoke Alarm and/or Fan Failure Alarm
+        if (smokeAlarm || fanFailureAlarm) {
             startFan = false; // Keep fan off if smoke alarm is on
             fanRunning = false;
+            state.minCycleCounter = 0; // Emergency override
+
+            // For logging of the issue
+            if(smokeAlarm){
+                System.out.println("Smoke Alarm is ON!" + '\n');
+            }
         }
 
         // Sensor Failure Alarm
@@ -48,10 +53,10 @@ public class BasSimulation {
             System.out.println("Sensor Failure Alarm is ON!" + '\n');
         }
 
-        // Fan Failure Alarm
-        else if(fanFailureAlarm){
-            startFan = false; // Shut down fan to protect the system from damage
-            fanRunning = false;
+        // Lock cycle logic to prevent short-cycling, counts down from the defined value of minOffOnCycles until it hits zero, then it proceeds to normal operation
+        else if(state.minCycleCounter > 0){
+            state.minCycleCounter--;
+            System.out.println("Timer Active: Lockout for " + state.minCycleCounter + " more cycles.");
         }
 
         // Normal Operation
@@ -60,28 +65,46 @@ public class BasSimulation {
             // Temperature Increment and Decrement Logic to Simulate Temperature Fluctuation
             if(roomTemperatureF < 70 && fanRunning){
                 startFan = false;
-                fanRunning = false;
+                state.minCycleCounter = minOffOnCycles; // Reset the cycle counter when fan state change for count down, locks the fan from turning back on too quickly
             }
 
-            else if(roomTemperatureF > 74 && !fanRunning){
+            else if((roomTemperatureF > 74 && !fanRunning)){
                 startFan = true;
-                fanRunning = true;
-                roomTemperatureF -= 0.5;
-            }
-
-            // Check if fan is running or not and increment/decrement temperature accordingly
-            if(fanRunning){
-                roomTemperatureF -= 0.5;
-                System.out.println("Fan status: " +  (startFan ? "ON" : "OFF") + '\n');
-            }
-
-            else{
-                roomTemperatureF += 1;
-                System.out.println("Fan status: " +  (startFan ? "ON" : "OFF") + '\n');
+                state.minCycleCounter = minOffOnCycles; // Reset the cycle counter when fan state change for count down, locks the fan from turning back off too quickly
             }
         }
 
-        Thread.sleep(500);
+        // For simulation purposes, we can change beltSnapped to true to simulate a mechanical failure
+        boolean beltSnapped = false; 
+        if (startFan && !beltSnapped) {
+            fanRunning = true; 
+        } else {
+            fanRunning = false;
+        }
+
+        if (startFan && !fanRunning) {
+            state.i++; // Increment the "Failure to Start" timer
+            if (state.i >= 2) {
+                fanFailureAlarm = true;
+                System.out.println("Fan Failure Alarm is ON!" + '\n');
+            }
+        } else {
+            state.i = 0; // Reset if the fan is successfully running or turned off
+        }
+
+        // Check if fan is running or not and increment/decrement temperature accordingly
+        if(fanRunning){
+            roomTemperatureF -= 0.5;
+            System.out.println("Fan status: " +  (startFan ? "ON" : "OFF") + '\n');
+        }
+
+        else{
+            roomTemperatureF += 1;
+            System.out.println("Fan status: " +  (startFan ? "ON" : "OFF") + '\n');
+        }
+
+        // Delay of 1 second to avoid rapid logging
+        Thread.sleep(1000);
     }
 
     public static void main(String [] args) throws InterruptedException{
