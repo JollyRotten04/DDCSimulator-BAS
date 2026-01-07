@@ -14,10 +14,10 @@ and is capable of Safety Interlock Logic for dynamic control of building edge-de
 // 3. Safety Interlock Logic: Control logic that prioritizes safety conditions over normal operation to prevent hazardous situations.
 // 4. Hysteresis: The ability of the system to respond based on its previous values or history, often used to prevent rapid cycling (short-cycling) of equipment.
 
-public class BasSimulation {
+public class DDCSimulator {
 
     // Initial values
-    public static boolean startFan = false; 
+    public static boolean startFan = false; // Flagger for fan to start or stop
     public static double roomTemperatureF = 100;
     public static double targetTemperatureF = 72; // Target temperature for Variable Air Volume (VAV) control
     public static double fanSpeed = 0; // Fan speed percentage (0.2 (20%) - 1 (100%)) for Variable Air Volume (VAV) control
@@ -43,7 +43,7 @@ public class BasSimulation {
         public int minCycleCounter = 0; // Counter to track minimum off/on cycles
     }
 
-    public static void toggleFan(BasSimulation.SystemState state) throws InterruptedException{
+    public static void toggleFan(DDCSimulator.SystemState state) throws InterruptedException{
 
         // Make the necessary computations for cooling demand first
         double coolingNeeded = (roomTemperatureF - targetTemperatureF) / (fullSpeedTemp - targetTemperatureF);
@@ -73,11 +73,6 @@ public class BasSimulation {
             startFan = false; // Keep fan off if smoke alarm is on
             fanRunning = false;
             state.minCycleCounter = 0; // Emergency override
-
-            // For logging of the issue
-            if(smokeAlarm){
-                // System.out.println("Smoke Alarm is ON!" + '\n');
-            }
         }
 
         // Sensor Failure Alarm
@@ -86,13 +81,11 @@ public class BasSimulation {
             startFan = true; // Override to turn on the fan (better to have on than off in case of sensor failure)
             fanRunning = true;
             fanSpeed = 1; // Set fan to full speed for safety
-            // System.out.println("Sensor Failure Alarm is ON!" + '\n');
         }
 
         // Temporal Logic: Lock cycle logic to prevent short-cycling, counts down from the defined value of minOffOnCycles until it hits zero, then it proceeds to normal operation
         else if(state.minCycleCounter > 0 && !firstCycle){
             state.minCycleCounter--;
-            // System.out.println("Timer Active: Lockout for " + state.minCycleCounter + " more cycles.");
         }
 
         // Normal Operation
@@ -132,7 +125,6 @@ public class BasSimulation {
             state.i++; // Increment the "Failure to Start" timer
             if (state.i >= 2) {
                 fanFailureAlarm = true;
-                // System.out.println("Fan Failure Alarm is ON!" + '\n');
             }
         } else {
             state.i = 0; // Reset if the fan is successfully running or turned off
@@ -152,12 +144,10 @@ public class BasSimulation {
         // Check if fan is running or not and increment/decrement temperature accordingly
         if(fanRunning){
             roomTemperatureF -= (coolingSource > 0.0 ? (coolingSource * fanSpeed * 2.0) : 0); // Cooling effect proportional to fan speed (VAV control)
-            // System.out.println("Fan status: " +  (startFan ? "ON" : "OFF") + '\n');
         }
 
         else{
             roomTemperatureF += 1;
-            // System.out.println("Fan status: " +  (startFan ? "ON" : "OFF") + '\n');
         }
 
         // Delay of 1 second to avoid rapid logging
@@ -169,11 +159,6 @@ public class BasSimulation {
         SystemState state = new SystemState();
 
         while(true){
-
-            // System.out.println("Room Temperature: " + roomTemperatureF + " Fahrenheit");
-            // System.out.println("Valve Position: " + (valvePosition * 100) + " %");
-            // System.out.println("Outdoor Dampers Position: " + (outdoorDampersPosition * 100) + " %");
-            // System.out.println("Fan Speed: " + (fanSpeed * 100) + " %");
 
             // For System Remarks
             String systemRemark = smokeAlarm ? "CRITICAL: FIRE ALARM" :
@@ -193,7 +178,6 @@ public class BasSimulation {
             System.out.println("========================================================================");
             System.out.println("Active Alarms: [" + (smokeAlarm ? "Smoke Alarm" : "") + (fanFailureAlarm ? "Fan Failure" : "") + (sensorFailureAlarm ? "Sensor Failure" : "") + "]");
             System.out.println("System Health: [" + systemRemark + "]");
-
 
             toggleFan(state);
         }
