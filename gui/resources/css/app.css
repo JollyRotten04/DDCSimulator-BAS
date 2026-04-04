@@ -131,5 +131,11 @@
 
 .button-active {
   background-color: #00c951;
-  text-color: white
+  text-color: white;
+}
+
+*, *::before, *::after {
+    transition-property: color, background-color, border-color, fill, stroke;
+    transition-duration: 800ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
