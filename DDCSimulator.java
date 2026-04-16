@@ -13,6 +13,14 @@ and is capable of Safety Interlock Logic for dynamic control of building edge-de
 // 3. Safety Interlock Logic: Control logic that prioritizes safety conditions over normal operation to prevent hazardous situations.
 // 4. Hysteresis: The ability of the system to respond based on its previous values or history, often used to prevent rapid cycling (short-cycling) of equipment.
 
+// Library Imports for communicating with the Direct Digital Control (DDC) System Dashboard
+
+
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 public class DDCSimulator {
 
     // Initial values

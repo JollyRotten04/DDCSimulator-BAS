@@ -32,6 +32,8 @@ new class extends Component
             },
 
             init() {
+                $wire.updateSliderValue(this.value);
+
                 const observer = new MutationObserver(() => {
                     this.isDark = document.documentElement.classList.contains('dark');
                 });
@@ -74,14 +76,13 @@ new class extends Component
                     [&::-webkit-slider-thumb]:relative"
                 :style="`
                     background: linear-gradient(to right,
-                        red 0%,
-                        orange ${((20 - min) / (max - min)) * 100}%,
-                        yellow ${((40 - min) / (max - min)) * 100}%,
-                        green ${((60 - min) / (max - min)) * 100}%,
-                        blue ${((80 - min) / (max - min)) * 100}%,
-                        indigo ${((100 - min) / (max - min)) * 100}%,
-                        violet ${((120 - min) / (max - min)) * 100}%,
-                        violet 100%
+                        #1e3a8a 0%,
+                        #1d4ed8 ${((30 - min) / (max - min)) * 100}%,
+                        #3b82f6 ${((50 - min) / (max - min)) * 100}%,
+                        #00c951 ${((70 - min) / (max - min)) * 100}%,
+                        #f97316 ${((85 - min) / (max - min)) * 100}%,
+                        #ef4444 ${((100 - min) / (max - min)) * 100}%,
+                        #f02b08 100%
                     );
                 `"
             />

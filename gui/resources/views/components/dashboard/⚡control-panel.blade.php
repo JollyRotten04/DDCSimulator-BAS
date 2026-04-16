@@ -8,7 +8,6 @@ new class extends Component
     public int $selectedValveControlMode = 0;
     public int $selectedDamperControlMode = 0;
     
-    // Changed to array to support multiple selections
     public array $selectedSafetyOverrideModes = []; 
     public int $selectedBuildingMode = 0;
 
@@ -30,7 +29,6 @@ new class extends Component
         $this->selectedDamperControlMode = $mode; 
     }
 
-    // Toggle logic: adds if missing, removes if present
     public function toggleSafetyOverrideMode($mode) { 
         if (in_array($mode, $this->selectedSafetyOverrideModes)) {
             $this->selectedSafetyOverrideModes = array_diff($this->selectedSafetyOverrideModes, [$mode]);
@@ -49,17 +47,18 @@ new class extends Component
 };
 ?>
 
-<div class="flex-1 h-auto">
-    <div class="flex flex-col shadow-2xl rounded-xl overflow-hidden">
-        <div class="relative bg-gradient-to-tr from-zinc-200 to-slate-100 dark:bg-none dark:[background:linear-gradient(to_top_right,#1F1F1F_0%,#2F2F2F_50%,#3D3D3D_100%)] p-3 w-full flex flex-col">
-            <div class="relative z-10 flex flex-col w-full">
+<div class="flex flex-1 h-auto max-w-xs w-full mx-auto">
+    <div class="flex flex-1 flex-col shadow-2xl rounded-xl overflow-hidden">
+        <div class="flex-1 relative bg-gradient-to-tr from-zinc-200 to-slate-100 dark:bg-none dark:[background:linear-gradient(to_top_right,#1F1F1F_0%,#2F2F2F_50%,#3D3D3D_100%)] p-3 w-full flex flex-col">
+            <div class="flex-1 relative z-10 flex flex-col w-full">
 
                 <p class="text-base text-black dark:text-white mx-auto flex-none select-none">Control Panel</p>
                 <hr class="border-black/20 dark:border-white/20 mt-1 w-full flex-none">
 
-                <div class="py-1 flex flex-col w-full">
-                    <div class="flex flex-col gap-3">
+                <div class="flex-1 py-1 flex flex-col w-full">
+                    <div class="flex flex-1 flex-col justify-between gap-1">
 
+                        <!-- Supply Fan HOA -->
                         <div class="flex flex-col gap-2">
                             <p class="text-[0.7rem] text-black dark:text-white select-none">Supply Fan HOA</p>
                             <div class="flex justify-between gap-2">
@@ -69,6 +68,9 @@ new class extends Component
                             </div>
                         </div>
 
+                        <hr class="border-black/20 dark:border-white/20 mt-1 w-full flex-none">
+
+                        <!-- Valve Control -->
                         <div class="flex flex-col gap-2">
                             <p class="text-[0.7rem] text-black dark:text-white select-none">Valve Control</p>
                             <div class="grid grid-cols-2 gap-2">
@@ -91,6 +93,9 @@ new class extends Component
                             @endif
                         </div>
 
+                        <hr class="border-black/20 dark:border-white/20 mt-1 w-full flex-none">
+
+                        <!-- Dampers Control  -->
                         <div class="flex flex-col gap-2">
                             <p class="text-[0.7rem] text-black dark:text-white select-none">Dampers Control</p>
                             <div class="grid grid-cols-2 gap-2">
@@ -113,6 +118,9 @@ new class extends Component
                             @endif
                         </div>
 
+                        <hr class="border-black/20 dark:border-white/20 mt-1 w-full flex-none">
+
+                        <!-- Safety Override Control -->
                         <div class="flex flex-col gap-2">
                             <p class="text-[0.7rem] text-black dark:text-white select-none">Safety Override Control</p>
                             <div class="flex flex-col gap-2">
@@ -123,6 +131,9 @@ new class extends Component
                             </div>
                         </div>
 
+                        <hr class="border-black/20 dark:border-white/20 mt-1 w-full flex-none">
+
+                        <!-- Building Mode -->
                         <div class="flex flex-col gap-2">
                             <p class="text-[0.7rem] text-black dark:text-white select-none">Building Mode</p>
                             <div class="grid grid-cols-2 gap-2">
@@ -143,7 +154,6 @@ new class extends Component
                                 </button>
                             </div>
                         </div>
-
                     </div>
                 </div>
 

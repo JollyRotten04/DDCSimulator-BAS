@@ -4,7 +4,22 @@ use Livewire\Component;
 
 new class extends Component
 {
-    //
+    public float $indoorAirTemperature = 0;
+    public float $indoorAirCO2 = 0;
+    public float $indoorAirHumidity = 0;
+    public float $outdoorAirTemperature = 0;
+    public float $outdoorAirHumidity = 0;
+    public float $supplyFanSpeed = 0;
+
+    public function mount($indoorTemp, $indoorCO2, $indoorHumidity, $outdoorTemp, $outdoorHumidity, $supplyFanSpeed)
+    {
+        $this->indoorAirTemperature = $indoorTemp;
+        $this->indoorAirCO2 = $indoorCO2;
+        $this->indoorAirHumidity = $indoorHumidity;
+        $this->outdoorAirTemperature = $outdoorTemp;
+        $this->outdoorAirHumidity = $outdoorHumidity;
+        $this->supplyFanSpeed = $supplyFanSpeed;
+    }
 };
 ?>
 
@@ -14,12 +29,12 @@ new class extends Component
 
             <!-- Gauges -->
             <div class="flex gap-2 overflow-hidden min-h-0 items-center">
-                <livewire:dashboard.gauges.indoor-temperature />
-                <livewire:dashboard.gauges.indoor-co2 />
-                <livewire:dashboard.gauges.indoor-humidity />
-                <livewire:dashboard.gauges.outdoor-temperature />
-                <livewire:dashboard.gauges.outdoor-humidity />
-                <livewire:dashboard.gauges.supply-fan-speed />
+                <livewire:dashboard.gauges.indoor-temperature :value="$indoorAirTemperature" />
+                <livewire:dashboard.gauges.indoor-co2 :value="$indoorAirCO2" />
+                <livewire:dashboard.gauges.indoor-humidity :value="$indoorAirHumidity" />
+                <livewire:dashboard.gauges.outdoor-temperature :value="$outdoorAirTemperature" />
+                <livewire:dashboard.gauges.outdoor-humidity :value="$outdoorAirHumidity" />
+                <livewire:dashboard.gauges.supply-fan-speed :value="$supplyFanSpeed" />
             </div>
 
             <!-- Alarms and Temperature Target Slider -->

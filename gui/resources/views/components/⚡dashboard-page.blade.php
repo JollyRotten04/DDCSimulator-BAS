@@ -6,11 +6,49 @@ use Livewire\Attributes\On;
 
 new class extends Component
 {
-    public float $roomTemperature = 0;
+    // Basic information for bottom panel
+    public float $roomTemperature = 86 ;
     public float $targetTemperature = 0;
     public float $temperatureTargetSliderValue = 0;
+
+    // Gauges for overview
+    public float $indoorAirTemperature = 71;
+    public float $indoorAirCO2 = 800;
+    public float $indoorAirHumidity = 42;
+    public float $outdoorAirTemperature = 97;
+    public float $outdoorAirHumidity = 52;
+    public float $supplyFanSpeed = 79;
+    // public float $returnAirTemperature = 0;
+    // public float $supplyAirHumidity = 0;
+    // public float $returnAirHumidity = 0;
+
+    // Component Status
+    public bool $supplyFanOn = true;
+    public bool $damperOn = true;
+    public bool $coolingValveOn = true;
+    public bool $humidifierOn = false;
+    public bool $dehumifierOn = false;
+    public bool $pipeBurst = false;
+    public bool $pipeFrozen = false;
+    public bool $beltSnapped = true;
+
+    // System mode and alarms
     public int $systemMode = 0; // 0 = Normal, 1 = Summer, 2 = Winter, 3 = Economy
     public array $alarms = []; // Stores active alarm indices
+
+    public function mount()
+    {
+        $this->dispatch(
+            'fetch-alarms', 
+            supplyFanOn: $this->supplyFanOn, 
+            damperOn: $this->damperOn, 
+            coolingValveOn: $this->coolingValveOn, 
+            humidifierOn: $this->humidifierOn, 
+            dehumifierOn: $this->dehumifierOn, 
+            pipeBurst: $this->pipeBurst, 
+            pipeFrozen: $this->pipeFrozen, 
+            beltSnapped: $this->beltSnapped);
+    }
 
     #[On('change-target-temperature')]
     public function updatedTemperatureTargetSliderValue($value)
@@ -24,25 +62,15 @@ new class extends Component
         $this->systemMode = $value;
     }
 
-    /**
-     * Listen for alarm toggles from the Control Panel sibling
-     */
     #[On('change-alarms')]
     public function updateAlarms($activeAlarms)
     {
         $this->alarms = $activeAlarms;
     }
 
-    /**
-     * Compute the system status based on alarm priority:
-     * 1. Smoke Alarm (Index 0) = Critical
-     * 2. Any other alarm = Component Failure
-     * 3. No alarms = Healthy
-     */
     #[Computed]
     public function systemStatus()
     {
-        // 1. Critical Priority: Smoke Alarm
         if (in_array(0, $this->alarms)) {
             return [
                 'label' => 'CRITICAL: SMOKE DETECTED',
@@ -50,7 +78,6 @@ new class extends Component
             ];
         }
 
-        // 2. Component Failures
         if (!empty($this->alarms)) {
             $labels = [];
             
@@ -64,7 +91,6 @@ new class extends Component
             ];
         }
 
-        // 3. Normal Operation
         return [
             'label' => 'HEALTHY',
             'class' => 'bg-green-500'
@@ -72,12 +98,7 @@ new class extends Component
     }
 
     #[On('refresh-dashboard')]
-    public function refresh($mode = null) 
-    {
-        // if ($mode !== null) {
-        //     $this->buildingMode = $mode;
-        // }
-    }
+    public function refresh($mode = null) {}
 };
 ?>
 
@@ -115,9 +136,23 @@ new class extends Component
 
                     <div class="flex justify-between" draggable="false">
                         <div class="flex w-full flex-col gap-2" draggable="false">
-                            <p class="text-xs select-none dark:text-white" draggable="false">
-                                {{ now()->format('M j, Y l h:i:s A') }}
-                            </p>
+                            
+                            <div x-data="{ 
+                                    dateTime: '',
+                                    updateTime() {
+                                        const now = new Date();
+                                        const options = { 
+                                            month: 'short', day: 'numeric', year: 'numeric', 
+                                            weekday: 'long', hour: '2-digit', minute: '2-digit', 
+                                            second: '2-digit', hour12: true 
+                                        };
+                                        this.dateTime = now.toLocaleString('en-US', options);
+                                    }
+                                }" 
+                                x-init="updateTime(); setInterval(() => updateTime(), 1000)"
+                            >
+                                <p class="text-xs select-none dark:text-white" x-text="dateTime" draggable="false"></p>
+                            </div>
 
                             <div class="flex w-full justify-between items-center" draggable="false">
                                 <p class="text-xs select-none dark:text-white" draggable="false">
@@ -152,8 +187,23 @@ new class extends Component
                 </div>
 
                 <div class="flex-1 flex gap-2 flex-col overflow-hidden min-h-0 mt-2">
-                    <livewire:dashboard.gauge-overview-panel />
-                    <livewire:dashboard.cad-model />
+                    <livewire:dashboard.gauge-overview-panel 
+                        :indoorTemp="$indoorAirTemperature" 
+                        :indoorCO2="$indoorAirCO2" 
+                        :indoorHumidity="$indoorAirHumidity" 
+                        :outdoorTemp="$outdoorAirTemperature" 
+                        :outdoorHumidity="$outdoorAirHumidity" 
+                        :supplyFanSpeed="$supplyFanSpeed" 
+                        :supplyFanOn="$supplyFanOn"
+                        :damperOn="$damperOn"
+                        :coolingValveOn="$coolingValveOn"
+                        :humidifierOn="$humidifierOn"
+                        :dehumifierOn="$dehumifierOn"
+                        :pipeBurst="$pipeBurst"
+                        :pipeFrozen="$pipeFrozen"
+                        :beltSnapped="$beltSnapped"    
+                    />
+                    <livewire:dashboard.cad-model-view />
                     <livewire:dashboard.bottom-overview-panel 
                         :roomTemp="$roomTemperature" 
                         :targetTemp="$targetTemperature"
