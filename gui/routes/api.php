@@ -1,18 +1,32 @@
 <?php
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Routing\Route;
 
 Route::post('/ahu/update', function (Request $request) {
-    // Collect the data from the Java POST request
-    $data = [
-        'temp' => $request->input('temp', 72.0),
-        'fanSpeed' => $request->input('fanSpeed', 0.0),
+    $stats = [
+        'temp'                   => $request->input('temp', 0),
+        'fanSpeed'               => $request->input('fanSpeed', 0),
+        'fanRunning'             => $request->input('fanRunning', false),
+        'humidifierOn'      => $request->input('humidifierOn', false),
+        'dehumidificationMode'   => $request->input('dehumidificationMode', false),
+        'outdoorTempF'           => $request->input('outdoorTempF', 0),
+        'outdoorDampersPosition' => $request->input('outdoorDampersPosition', 0),
+        'damperOn'               => $request->input('damperOn', false),
+        'coolingValveOpen'       => $request->input('coolingValveOpen', false),
+        'valvePosition'          => $request->input('valvePosition', 0),
+        'relativeHumidity'       => $request->input('relativeHumidity', 0),
+        'outdoorHumidity'        => $request->input('outdoorHumidity', 0),
+        'indoorCO2Levels'        => $request->input('indoorCO2Levels', 0),
+        'pipeBurst'        => $request->input('pipeBurst', false),
+        'pipeFrozen'        => $request->input('pipeFrozen', false),
+        'beltSnapped'        => $request->input('beltSnapped', false),
     ];
 
-    // Store in Cache for 10 seconds (long enough for the next poll to find it)
-    Cache::put('ahu_stats', $data, 10);
+    Cache::put('ahu_stats', $stats, 60);
 
-    return response()->json(['message' => 'Data cached']);
+    Log::info('AHU Update Received', $stats);
+
+    return response()->json(['status' => 'Data Received']);
 });

@@ -1,12 +1,19 @@
 <?php
 
 use Livewire\Component;
+use Livewire\Attributes\On;
 
 new class extends Component
 {
     public float $indoorHumidity = 0;
 
     public function mount($value)
+    {
+        $this->indoorHumidity = $value;
+    }
+
+    #[On('update-indoor-humidity')]
+    public function updateHumidity($value)
     {
         $this->indoorHumidity = $value;
     }

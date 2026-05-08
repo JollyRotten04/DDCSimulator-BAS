@@ -2,28 +2,56 @@
 
 use Livewire\Component;
 use Livewire\Attributes\On;
+use Illuminate\Support\Facades\Log;
 
 new class extends Component
 {
-    public bool $supplyFanOn = true;
-    public bool $damperOn = true;
-    public bool $coolingValveOn = true;
-    public bool $humidifierOn = false;
-    public bool $dehumifierOn = false;
-    public bool $pipeBurst = false;
-    public bool $pipeFrozen = false;
-    public bool $beltSnapped = true;
+    public bool $supplyFanOn;
+    public bool $damperOn;
+    public bool $coolingValveOn;
+    public bool $humidifierOn;
+    public bool $dehumidifierOn;
+    public bool $pipeBurst;
+    public bool $pipeFrozen;
+    public bool $beltSnapped;
     
     #[On('fetch-alarms')]
-    public function fetchAlarms($supplyFanOn, $damperOn, $coolingValveOn, $humidifierOn, $dehumifierOn, $pipeBurst, $pipeFrozen, $beltSnapped){
+    public function fetchAlarms($supplyFanOn, $damperOn, $coolingValveOn, $humidifierOn, $dehumidifierOn, $pipeBurst, $pipeFrozen, $beltSnapped) {
+
+        // dump('fetch-alarms event received with data: ', [
+        //     'supplyFanOn' => $supplyFanOn,
+        // ]);
         $this->supplyFanOn = $supplyFanOn;
         $this->damperOn = $damperOn;
         $this->coolingValveOn = $coolingValveOn;
         $this->humidifierOn = $humidifierOn;
-        $this->dehumifierOn = $dehumifierOn;
+        $this->dehumidifierOn = $dehumidifierOn;
         $this->pipeBurst = $pipeBurst;
         $this->pipeFrozen = $pipeFrozen;
         $this->beltSnapped = $beltSnapped;
+    }
+
+    #[On('ahu-alarm-update')]
+    public function handleUpdate($temp) {
+        $this->supplyFanOn = $temp;
+
+        // Log::info("Received AHU alarm update: supplyFanOn = " . ($this->supplyFanOn ? 'ON' : 'OFF'));
+    }
+
+    public function mount()
+    {
+        // $this->supplyFanOn = $supplyFanOn;
+        // $this->damperOn = $damperOn;
+        // $this->coolingValveOn = $coolingValveOn;
+        // $this->humidifierOn = $humidifierOn;
+        // $this->dehumifierOn = $dehumifierOn;
+        // $this->pipeBurst = $pipeBurst;
+        // $this->pipeFrozen = $pipeFrozen;
+        // $this->beltSnapped = $beltSnapped;
+
+        // dump(
+        //     $supplyFanOn,
+        // );
     }
 }
 ?>
@@ -36,16 +64,16 @@ new class extends Component
         <p class="text-black select-none dark:text-white text-[0.4rem]">Supply Fan</p>
     </div>
 
-    <!-- Dampers -->
-    <div class="flex flex-col justify-center items-center w-12">
-        <div class="p-2 rounded-full w-8 border border-black {{ $damperOn ? 'bg-green-500' : 'bg-stone-500' }}"></div>
-        <p class="text-black select-none dark:text-white text-[0.4rem]">Dampers</p>
-    </div>
-
     <!-- Cooling Valves -->
     <div class="flex flex-col justify-center items-center w-12">
         <div class="p-2 rounded-full w-8 border border-black {{ $coolingValveOn ? 'bg-green-500' : 'bg-stone-500' }}"></div>
         <p class="text-black select-none dark:text-white text-[0.4rem]">Cooling Valves</p>
+    </div>
+
+    <!-- Dampers -->
+    <div class="flex flex-col justify-center items-center w-12">
+        <div class="p-2 rounded-full w-8 border border-black {{ $damperOn ? 'bg-green-500' : 'bg-stone-500' }}"></div>
+        <p class="text-black select-none dark:text-white text-[0.4rem]">Dampers</p>
     </div>
 
     <!-- Humidifier -->
@@ -56,7 +84,7 @@ new class extends Component
 
     <!-- Dehumidification Mode -->
     <div class="flex flex-col justify-center items-center w-12">
-        <div class="p-2 rounded-full w-8 border border-black {{ $dehumifierOn ? 'bg-green-500' : 'bg-stone-500' }}"></div>
+        <div class="p-2 rounded-full w-8 border border-black {{ $dehumidifierOn ? 'bg-green-500' : 'bg-stone-500' }}"></div>
         <p class="text-black select-none dark:text-white text-[0.4rem]">Dehumidification</p>
     </div>
 

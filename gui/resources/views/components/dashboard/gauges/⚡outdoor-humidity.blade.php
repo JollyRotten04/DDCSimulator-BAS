@@ -1,6 +1,7 @@
 <?php
 
 use Livewire\Component;
+use Livewire\Attributes\On;
 
 new class extends Component
 {
@@ -8,6 +9,11 @@ new class extends Component
 
     public function mount($value)
     {
+        $this->outdoorHumidity = $value;
+    }
+
+    #[On('update-outdoor-humidity')]
+    public function updateHumidity($value) {
         $this->outdoorHumidity = $value;
     }
 };

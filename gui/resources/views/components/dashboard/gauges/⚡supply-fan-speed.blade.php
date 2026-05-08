@@ -1,14 +1,39 @@
 <?php
 
 use Livewire\Component;
+use Livewire\Attributes\On;
+use Illuminate\Support\Facades\Log;
 
 new class extends Component
 {
     public float $supplyFanSpeed = 0;
+    public bool $fanManualOff = false;
 
     public function mount($value)
     {
         $this->supplyFanSpeed = $value;
+        // $this->supplyFanSpeed = (float) \Illuminate\Support\Facades\Redis::get('manualSupplyFanSpeed') ?? $value;
+    }
+
+    // public function mount($value)
+    // {
+    //     $manualValue = \Illuminate\Support\Facades\Redis::get('manualSupplyFanSpeed');
+
+    //     $this->supplyFanSpeed = $manualValue !== null ? (float) $manualValue : (float) $value;
+    // }
+
+    #[On('update-supply-fan-speed')]
+    public function updateSupplyFanSpeed($value, $isOn) {
+
+        // Log::info("Received update-supply-fan-speed event with value: $value and isOn: " . ($isOn ? 'true' : 'false'));
+
+        if(!$isOn) {
+            $this->supplyFanSpeed = 0;
+        }
+
+        else{
+            $this->supplyFanSpeed = $value;
+        }
     }
 };
 ?>

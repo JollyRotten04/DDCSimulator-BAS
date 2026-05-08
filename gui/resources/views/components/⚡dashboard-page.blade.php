@@ -3,69 +3,151 @@
 use Livewire\Component;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Log;
 
 new class extends Component
 {
     // Basic information for bottom panel
-    public float $roomTemperature = 86 ;
+    public float $roomTemperature = 0;
     public float $targetTemperature = 0;
     public float $temperatureTargetSliderValue = 0;
 
     // Gauges for overview
-    public float $indoorAirTemperature = 71;
-    public float $indoorAirCO2 = 800;
-    public float $indoorAirHumidity = 42;
-    public float $outdoorAirTemperature = 97;
-    public float $outdoorAirHumidity = 52;
-    public float $supplyFanSpeed = 79;
-    // public float $returnAirTemperature = 0;
-    // public float $supplyAirHumidity = 0;
-    // public float $returnAirHumidity = 0;
+    public float $indoorAirTemperature = 0;
+    public float $indoorAirCO2 = 0;
+    public float $indoorAirHumidity = 0;
+    public float $outdoorAirTemperature = 0;
+    public float $outdoorAirHumidity = 0;
+    public float $supplyFanSpeed = 0;
+    public float $outdoorDampersPosition = 0;
+    public float $coolingValvePosition = 0;
 
     // Component Status
-    public bool $supplyFanOn = true;
-    public bool $damperOn = true;
-    public bool $coolingValveOn = true;
+    public bool $supplyFanOn = false;
+    public bool $damperOn = false;
+    public bool $coolingValveOn = false;
     public bool $humidifierOn = false;
-    public bool $dehumifierOn = false;
+    public bool $dehumidifierOn = false;
     public bool $pipeBurst = false;
     public bool $pipeFrozen = false;
-    public bool $beltSnapped = true;
+    public bool $beltSnapped = false;
+
+    // Manual override flags — prevent render() from overwriting manual control changes
+    public bool $supplyFanOverride = false;
+    public bool $damperOverride = false;
+    public bool $coolingValveOverride = false;
 
     // System mode and alarms
-    public int $systemMode = 0; // 0 = Normal, 1 = Summer, 2 = Winter, 3 = Economy
-    public array $alarms = []; // Stores active alarm indices
+    public int $systemMode = 0;
+    public array $alarms = [];
 
-    public function mount()
+    public function mount() {}
+
+    public function render()
     {
-        $this->dispatch(
-            'fetch-alarms', 
-            supplyFanOn: $this->supplyFanOn, 
-            damperOn: $this->damperOn, 
-            coolingValveOn: $this->coolingValveOn, 
-            humidifierOn: $this->humidifierOn, 
-            dehumifierOn: $this->dehumifierOn, 
-            pipeBurst: $this->pipeBurst, 
-            pipeFrozen: $this->pipeFrozen, 
-            beltSnapped: $this->beltSnapped);
+        $stats = Cache::get('ahu_stats');
+
+        if ($stats) {
+            // These are never manually controlled — always sync from cache
+            $this->roomTemperature       = $stats['temp']                 ?? $this->roomTemperature;
+            $this->indoorAirTemperature  = $stats['temp']                 ?? $this->indoorAirTemperature;
+            $this->outdoorAirTemperature = $stats['outdoorTempF']         ?? $this->outdoorAirTemperature;
+            $this->outdoorAirHumidity    = $stats['outdoorHumidity']      ?? $this->outdoorAirHumidity;
+            $this->indoorAirHumidity     = $stats['relativeHumidity']     ?? $this->indoorAirHumidity;
+            $this->indoorAirCO2          = $stats['indoorCO2Levels']      ?? $this->indoorAirCO2;
+            $this->humidifierOn          = $stats['humidifierOn']         ?? $this->humidifierOn;
+            $this->dehumidifierOn        = $stats['dehumidificationMode'] ?? $this->dehumidifierOn;
+            $this->pipeBurst             = $stats['pipeBurst']            ?? $this->pipeBurst;
+            $this->pipeFrozen            = $stats['pipeFrozen']           ?? $this->pipeFrozen;
+            $this->beltSnapped           = $stats['beltSnapped']          ?? $this->beltSnapped;
+
+            // ── Only sync fan from cache when NOT manually overridden ──────────
+            if (!$this->supplyFanOverride) {
+                $this->supplyFanOn    = $stats['fanRunning'] ?? $this->supplyFanOn;
+                $this->supplyFanSpeed = isset($stats['fanSpeed'])
+                    ? $stats['fanSpeed'] * 100
+                    : $this->supplyFanSpeed;
+            } else {
+                // Log::info("Fan Speed held at manual override: " . $this->supplyFanSpeed);
+            }
+
+            // ── Only sync dampers from cache when NOT manually overridden ─────
+            if (!$this->damperOverride) {
+                $this->damperOn               = $stats['damperOn']               ?? $this->damperOn;
+                $this->outdoorDampersPosition = $stats['outdoorDampersPosition'] ?? $this->outdoorDampersPosition;
+            }
+
+            // ── Only sync cooling valve from cache when NOT manually overridden 
+            if (!$this->coolingValveOverride) {
+                $this->coolingValveOn       = $stats['coolingValveOn'] ?? $this->coolingValveOn;
+                $this->coolingValvePosition = $stats['valvePosition']  ?? $this->coolingValvePosition;
+            }
+
+            $this->dispatch(
+                'fetch-alarms',
+                supplyFanOn: $this->supplyFanOn,
+                damperOn: $this->damperOn,
+                coolingValveOn: $this->coolingValveOn,
+                humidifierOn: $this->humidifierOn,
+                dehumidifierOn: $this->dehumidifierOn,
+                pipeBurst: $this->pipeBurst,
+                pipeFrozen: $this->pipeFrozen,
+                beltSnapped: $this->beltSnapped
+            );
+            $this->dispatch('update-indoor-co2', $this->indoorAirCO2);
+            $this->dispatch('update-indoor-humidity', $this->indoorAirHumidity);
+            $this->dispatch('update-indoor-temperature', $this->indoorAirTemperature);
+            $this->dispatch('update-outdoor-humidity', $this->outdoorAirHumidity);
+            $this->dispatch('update-outdoor-temperature', $this->outdoorAirTemperature);
+            $this->dispatch('update-supply-fan-speed', $this->supplyFanSpeed, $this->supplyFanOn);
+            $this->dispatch('ahu-model-data-update', $this->supplyFanSpeed, $this->outdoorDampersPosition, $this->coolingValvePosition);
+        }
+
+        return view('components.⚡dashboard-page');
     }
 
     #[On('change-target-temperature')]
     public function updatedTemperatureTargetSliderValue($value)
     {
-        $this->targetTemperature = $value;
+        $this->targetTemperature = (float)$value;
+        Cache::put('target_temperature', $this->targetTemperature, 600);
     }
 
     #[On('change-building-mode')]
     public function updatedBuildingMode($value)
     {
-        $this->systemMode = $value;
+        $this->systemMode = (int)$value;
+
+        $this->targetTemperature = match($this->systemMode) {
+            0 => 72.0,
+            1 => 68.0,
+            2 => 82.0,
+            3 => 76.0,
+            default => 72.0
+        };
+
+        Cache::put('target_temperature', $this->targetTemperature, 600);
     }
 
     #[On('change-alarms')]
     public function updateAlarms($activeAlarms)
     {
         $this->alarms = $activeAlarms;
+    }
+
+    #[On('component-status-update')]
+    public function updateComponentStatus($supplyFanOn, $damperOn, $coolingValveOn, $humidifierOn, $dehumidifierOn, $pipeBurst, $pipeFrozen, $beltSnapped)
+    {
+        $this->supplyFanOn    = $supplyFanOn;
+        $this->damperOn       = $damperOn;
+        $this->coolingValveOn = $coolingValveOn;
+        $this->humidifierOn   = $humidifierOn;
+        $this->dehumidifierOn = $dehumidifierOn;
+        $this->pipeBurst      = $pipeBurst;
+        $this->pipeFrozen     = $pipeFrozen;
+        $this->beltSnapped    = $beltSnapped;
     }
 
     #[Computed]
@@ -78,9 +160,15 @@ new class extends Component
             ];
         }
 
+        if ($this->beltSnapped) {
+            return [
+                'label' => 'CRITICAL: FAN FAILURE',
+                'class' => 'bg-red-600 animate-pulse shadow-[0_0_15px_rgba(220,38,38,0.5)]'
+            ];
+        }
+
         if (!empty($this->alarms)) {
             $labels = [];
-            
             if (in_array(1, $this->alarms)) $labels[] = 'FAN';
             if (in_array(2, $this->alarms)) $labels[] = 'TEMPERATURE SENSOR';
             if (in_array(3, $this->alarms)) $labels[] = 'MOLD';
@@ -97,12 +185,201 @@ new class extends Component
         ];
     }
 
+    #[On('update-control-value')]
+    public function updateControlValue($control)
+    {
+        switch ($control) {
+            // Supply Fan Modes
+            case 'supplyFanOff':
+                $this->supplyFanOn       = false;
+                $this->supplyFanSpeed    = 0;
+                $this->supplyFanOverride = true;
+                Redis::connection()->client()->set('manualSupplyFanSpeed', 0);
+                Redis::connection()->client()->set('manualSupplyFanStatus', 0);
+                Redis::connection()->client()->set('manualSupplyFanOverride', 1);
+                $this->dispatch('update-supply-fan-speed', 0, false);
+                break;
+
+            case 'supplyFanAuto':
+                $this->supplyFanOverride = false;
+                $this->supplyFanSpeed = 50;
+                $this->supplyFanOn = true;
+                Redis::connection()->client()->set('manualSupplyFanSpeed', 50);
+                Redis::connection()->client()->set('manualSupplyFanStatus', 1);
+                Redis::connection()->client()->set('manualSupplyFanOverride', 0);
+                $this->dispatch('update-supply-fan-speed', $this->supplyFanSpeed, true);
+                break;
+
+            case 'supplyFanManual':
+                // Keep override ON — render() must not stomp the slider value
+                $this->supplyFanOverride = true;
+                $this->supplyFanOn = true;
+                Redis::connection()->client()->set('manualSupplyFanSpeed', $this->supplyFanSpeed);
+                Redis::connection()->client()->set('manualSupplyFanStatus', 1);
+                Redis::connection()->client()->set('manualSupplyFanOverride', 1);
+                $this->dispatch('update-supply-fan-speed', $this->supplyFanSpeed, true);
+                break;
+
+            // Cooling Valve Modes
+            case 'coolingValveAuto':
+                $this->coolingValveOn       = true;
+                $this->coolingValveOverride = false;
+                Redis::connection()->client()->set('manualCoolingValvePosition', $this->coolingValvePosition);
+                Redis::connection()->client()->set('manualCoolingValveStatus', 0);
+                Redis::connection()->client()->set('manualCoolingValveOverride', 0);
+                break;
+
+            case 'coolingValveManual':
+                $this->coolingValveOn       = true;
+                $this->coolingValveOverride = true;
+                Redis::connection()->client()->set('manualCoolingValvePosition', $this->coolingValvePosition);
+                Redis::connection()->client()->set('manualCoolingValveStatus', 1);
+                Redis::connection()->client()->set('manualCoolingValveOverride', 1);
+                break;
+
+            case 'coolingValveMin':
+                $this->coolingValveOn       = false;
+                $this->coolingValvePosition = 0;
+                $this->coolingValveOverride = true;
+                Redis::connection()->client()->set('manualCoolingValvePosition', 0);
+                Redis::connection()->client()->set('manualCoolingValveStatus', 1);
+                Redis::connection()->client()->set('manualCoolingValveOverride', 1);
+                break;
+
+            case 'coolingValveMax':
+                $this->coolingValveOn       = true;
+                $this->coolingValvePosition = 100;
+                $this->coolingValveOverride = true;
+                Redis::connection()->client()->set('manualCoolingValvePosition', 100);
+                Redis::connection()->client()->set('manualCoolingValveStatus', 1);
+                Redis::connection()->client()->set('manualCoolingValveOverride', 1);
+                break;
+
+            // Damper Modes
+            case 'dampersAuto':
+                $this->damperOn       = true;
+                $this->damperOverride = false;
+                Redis::connection()->client()->set('manualOutdoorDampersPosition', $this->outdoorDampersPosition);
+                break;
+
+            case 'dampersManual':
+                $this->damperOn       = true;
+                $this->damperOverride = true;
+                Redis::connection()->client()->set('manualOutdoorDampersPosition', $this->outdoorDampersPosition);
+                break;
+
+            case 'dampersClose':
+                $this->damperOn               = false;
+                $this->outdoorDampersPosition = 0;
+                $this->damperOverride         = true;
+                Redis::connection()->client()->set('manualOutdoorDampersPosition', 0);
+                break;
+
+            case 'dampersPurge':
+                $this->damperOn               = true;
+                $this->outdoorDampersPosition = 100;
+                $this->damperOverride         = true;
+                Redis::connection()->client()->set('manualOutdoorDampersPosition', 100);
+                break;
+        }
+
+        $this->broadcastAhuState();
+    }
+
+    protected function broadcastAhuState()
+    {
+        $this->dispatch(
+            'fetch-alarms',
+            supplyFanOn: $this->supplyFanOn,
+            damperOn: $this->damperOn,
+            coolingValveOn: $this->coolingValveOn,
+            humidifierOn: $this->humidifierOn,
+            dehumidifierOn: $this->dehumidifierOn,
+            pipeBurst: $this->pipeBurst,
+            pipeFrozen: $this->pipeFrozen,
+            beltSnapped: $this->beltSnapped
+        );
+    }
+
+    #[On('update-supply-fan-speed-manual')]
+    public function updateSupplyFanSpeed($value)
+    {
+        // Guard: only accept slider updates when actually in manual mode
+        if (!$this->supplyFanOverride) {
+            return;
+        }
+
+        $this->supplyFanSpeed = (float)$value;
+
+        Redis::connection()->client()->set(
+            'manualSupplyFanSpeed',
+            (string)$this->supplyFanSpeed
+        );
+
+        // Log::info('Manual Fan Speed set to: ' . $this->supplyFanSpeed);
+
+        $this->dispatch(
+            'ahu-model-data-update',
+            $this->supplyFanSpeed,
+            $this->outdoorDampersPosition,
+            $this->coolingValvePosition
+        );
+    }
+
+    #[On('update-cooling-valve-position-manual')]
+    public function updateCoolingValvePosition($value)
+    {
+        // Guard: only accept slider updates when actually in manual mode
+        if (!$this->coolingValveOverride) {
+            return;
+        }
+
+        $this->coolingValvePosition = (float)$value;
+
+        Redis::connection()->client()->set(
+            'manualCoolingValvePosition',
+            (string)$this->coolingValvePosition
+        );
+
+        $this->dispatch(
+            'ahu-model-data-update',
+            $this->supplyFanSpeed,
+            $this->outdoorDampersPosition,
+            $this->coolingValvePosition,
+        );
+    }
+
+    #[On('update-damper-position-manual')]
+    public function updateDamperPosition($value)
+    {
+        // Guard: only accept slider updates when actually in manual mode
+        if (!$this->damperOverride) {
+            return;
+        }
+
+        $this->outdoorDampersPosition = (float)$value;
+
+        Redis::connection()->client()->set(
+            'manualOutdoorDampersPosition',
+            (string)$this->outdoorDampersPosition
+        );
+
+        // Log::info('Manual Outdoor Dampers Position set to: ' . $this->outdoorDampersPosition);
+
+        $this->dispatch(
+            'ahu-model-data-update',
+            $this->supplyFanSpeed,
+            $this->outdoorDampersPosition,
+            $this->coolingValvePosition,
+        );
+    }
+
     #[On('refresh-dashboard')]
-    public function refresh($mode = null) {}
+    public function refresh() {}
 };
 ?>
 
-<div>
+<div wire:poll.1s>
     <div class="relative bg-gradient-to-tr from-zinc-200 to-slate-100 dark:bg-none dark:[background:linear-gradient(to_top_right,#1F1F1F_0%,#2F2F2F_50%,#3D3D3D_100%)] p-4 h-screen w-screen box-border flex flex-col overflow-hidden" draggable="false">
 
         <div class="flex justify-between flex-none">
@@ -136,19 +413,19 @@ new class extends Component
 
                     <div class="flex justify-between" draggable="false">
                         <div class="flex w-full flex-col gap-2" draggable="false">
-                            
-                            <div x-data="{ 
+
+                            <div x-data="{
                                     dateTime: '',
                                     updateTime() {
                                         const now = new Date();
-                                        const options = { 
-                                            month: 'short', day: 'numeric', year: 'numeric', 
-                                            weekday: 'long', hour: '2-digit', minute: '2-digit', 
-                                            second: '2-digit', hour12: true 
+                                        const options = {
+                                            month: 'short', day: 'numeric', year: 'numeric',
+                                            weekday: 'long', hour: '2-digit', minute: '2-digit',
+                                            second: '2-digit', hour12: true
                                         };
                                         this.dateTime = now.toLocaleString('en-US', options);
                                     }
-                                }" 
+                                }"
                                 x-init="updateTime(); setInterval(() => updateTime(), 1000)"
                             >
                                 <p class="text-xs select-none dark:text-white" x-text="dateTime" draggable="false"></p>
@@ -156,7 +433,7 @@ new class extends Component
 
                             <div class="flex w-full justify-between items-center" draggable="false">
                                 <p class="text-xs select-none dark:text-white" draggable="false">
-                                    System Status: 
+                                    System Status:
                                     <span class="{{ $this->systemStatus['class'] }} p-1 px-4 rounded-lg font-medium text-white transition-all duration-500 inline-block">
                                         {{ $this->systemStatus['label'] }}
                                     </span>
@@ -187,25 +464,25 @@ new class extends Component
                 </div>
 
                 <div class="flex-1 flex gap-2 flex-col overflow-hidden min-h-0 mt-2">
-                    <livewire:dashboard.gauge-overview-panel 
-                        :indoorTemp="$indoorAirTemperature" 
-                        :indoorCO2="$indoorAirCO2" 
-                        :indoorHumidity="$indoorAirHumidity" 
-                        :outdoorTemp="$outdoorAirTemperature" 
-                        :outdoorHumidity="$outdoorAirHumidity" 
-                        :supplyFanSpeed="$supplyFanSpeed" 
+                    <livewire:dashboard.gauge-overview-panel
+                        :indoorTemp="$indoorAirTemperature"
+                        :indoorCO2="$indoorAirCO2"
+                        :indoorHumidity="$indoorAirHumidity"
+                        :outdoorTemp="$outdoorAirTemperature"
+                        :outdoorHumidity="$outdoorAirHumidity"
+                        :supplyFanSpeed="$supplyFanSpeed"
                         :supplyFanOn="$supplyFanOn"
                         :damperOn="$damperOn"
                         :coolingValveOn="$coolingValveOn"
                         :humidifierOn="$humidifierOn"
-                        :dehumifierOn="$dehumifierOn"
+                        :dehumidifierOn="$dehumidifierOn"
                         :pipeBurst="$pipeBurst"
                         :pipeFrozen="$pipeFrozen"
-                        :beltSnapped="$beltSnapped"    
+                        :beltSnapped="$beltSnapped"
                     />
                     <livewire:dashboard.cad-model-view />
-                    <livewire:dashboard.bottom-overview-panel 
-                        :roomTemp="$roomTemperature" 
+                    <livewire:dashboard.bottom-overview-panel
+                        :roomTemp="$roomTemperature"
                         :targetTemp="$targetTemperature"
                         :buildingMode="$systemMode"
                         :key="'bottom-panel-'.$targetTemperature"
@@ -213,7 +490,7 @@ new class extends Component
                 </div>
             </div>
 
-            <livewire:dashboard.control-panel :buildingMode="$systemMode" :alarms="$alarms" />
+            <livewire:dashboard.control-panel :buildingMode="$systemMode" :alarms="$alarms" :supplyFanSpeed="$supplyFanSpeed" :coolingValvePosition="$coolingValvePosition" :damperPosition="$outdoorDampersPosition"/>
         </div>
     </div>
 </div>

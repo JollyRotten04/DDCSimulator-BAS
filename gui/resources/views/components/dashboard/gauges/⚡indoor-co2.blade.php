@@ -1,12 +1,19 @@
 <?php
 
 use Livewire\Component;
+use Livewire\Attributes\On;
 
 new class extends Component
 {
     public float $indoorCO2 = 0;
 
     public function mount($value)
+    {
+        $this->indoorCO2 = $value;
+    }
+
+    #[On('update-indoor-co2')]
+    public function updateCO2($value)
     {
         $this->indoorCO2 = $value;
     }
@@ -25,7 +32,7 @@ new class extends Component
 @script
 <script>
     let minCO2 = 400;
-    let maxCO2 = 2000;
+    let maxCO2 = 4000;
     let threshold = 1000;
 
     function calcPercentage(val) {

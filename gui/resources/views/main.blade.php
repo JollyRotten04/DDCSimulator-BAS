@@ -20,7 +20,7 @@
 
     @livewireStyles
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <title>Document</title>
+    <title>Quantum Systems - AHU DDC Dashboard</title>
 </head>
 <body class="overflow-hidden bg-white dark:bg-slate-900 transition-colors duration-700">
 
