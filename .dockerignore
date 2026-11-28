@@ -1,0 +1,7 @@
+.git
+target
+gui/vendor
+gui/node_modules
+gui/.env
+gui/public/hot
+gui/public/build

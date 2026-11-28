@@ -71,6 +71,9 @@ public class DDCSimulator {
     public static boolean manualCoolingValveOverride = false;
     public static boolean manualOutdoorDampersOverride = false;
 
+    private static final String DASHBOARD_URL =
+        System.getenv().getOrDefault("DASHBOARD_URL", "https://gui.test/api/ahu/update");
+
     // For Redis caching, establishing two-way communication between the simulator and the dashboard (e.g., for receiving manual overrides from the dashboard)
     static Jedis jedis = new Jedis("localhost", 6379);
 
@@ -310,7 +313,7 @@ public class DDCSimulator {
             String json = String.format("{\"temp\": %.2f, \"fanSpeed\": %.2f, \"fanRunning\": %b, \"humidifierOn\": %b, \"dehumidificationMode\": %b, \"outdoorTempF\": %.2f, \"damperOpen\": %b, \"outdoorDampersPosition\": %.2f, \"valvePosition\": %.2f, \"coolingValveOpen\": %b, \"relativeHumidity\": %.2f, \"outdoorHumidity\": %.2f, \"indoorCO2Levels\": %.2f, \"pipeBurst\": %b, \"pipeFrozen\": %b, \"beltSnapped\": %b}", temp, fanSpeed, fanRunning, humidifierRunning, dehumidificationMode, temperatureOutside, damperOpen, outdoorDampersPosition * 100, valvePosition * 100, coolingValveOn, relativeHumidity, outdoorHumidity, indoorCO2Levels, pipeBurst, pipeFrozen, beltSnapped);
 
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("https://gui.test/api/ahu/update"))
+                    .uri(URI.create(DASHBOARD_URL))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json))
                     .build();
@@ -346,12 +349,12 @@ public class DDCSimulator {
             // manualOutdoorDampersOverride = getRedisBoolean("laravel-database-manualOutdoorDampersOverride", false);
 
             System.out.println("RAW manualSupplyFanOverride: " + jedis.get("laravel-database-manualSupplyFanOverride"));
-System.out.println("RAW manualCoolingValveOverride: " + jedis.get("laravel-database-manualCoolingValveOverride"));
-System.out.println("RAW manualOutdoorDampersOverride: " + jedis.get("laravel-database-manualOutdoorDampersOverride"));
+            System.out.println("RAW manualCoolingValveOverride: " + jedis.get("laravel-database-manualCoolingValveOverride"));
+            System.out.println("RAW manualOutdoorDampersOverride: " + jedis.get("laravel-database-manualOutdoorDampersOverride"));
 
-manualSupplyFanOverride = getRedisBoolean("laravel-database-manualSupplyFanOverride", true);
-manualCoolingValveOverride = getRedisBoolean("laravel-database-manualCoolingValveOverride", false);
-manualOutdoorDampersOverride = getRedisBoolean("laravel-database-manualOutdoorDampersOverride", false);
+            manualSupplyFanOverride = getRedisBoolean("laravel-database-manualSupplyFanOverride", true);
+            manualCoolingValveOverride = getRedisBoolean("laravel-database-manualCoolingValveOverride", false);
+            manualOutdoorDampersOverride = getRedisBoolean("laravel-database-manualOutdoorDampersOverride", false);
 
             System.out.println("Manual Supply Fan Override: " + manualSupplyFanOverride);
             System.out.println("Manual Cooling Valve Override: " + manualCoolingValveOverride);
