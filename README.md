@@ -3,7 +3,7 @@
 
 ## Overview
 
-The Direct Digital Control (DDC) Simulator is a Java-based Building Automation System (BAS) simulation project developed as an academic capstone. It was designed to explore, implement, and demonstrate fundamental concepts used in commercial building automation and HVAC control systems.
+The Direct Digital Control (DDC) Simulator is a Java-based Building Automation System (BAS) simulation project developed as the culmination of my passion for Buildings Automation Systems (BAS). It was designed to explore, implement, and demonstrate fundamental concepts used in commercial building automation and HVAC control systems.
 
 The project translates theoretical knowledge of HVAC automation, control sequences, safety interlocking, and energy management into a functional software simulation. It serves as a practical demonstration of how a Direct Digital Controller (DDC) manages an Air Handling Unit (AHU) through real-time monitoring, automated decision-making, and dynamic control logic.
 
