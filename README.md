@@ -19,7 +19,7 @@ Overview: This project was developed by me as a capstone during my studies of th
         * Safety Interlocking: Before everything else, the system INITIALLY checks if any alarms (Smoke, Fan Failure, or Temperature Sensor Failure) are triggered and adjusts accordingly. Smoke and Fan Failure alarms HARD OVERRIDE the fan to closed to ensure safety of both people and equipment. Temperature Sensor Failure keeps the fan and valve at full-blast as a safety precaution when temperature reading is out of bounds and is therefore unreliable
 
         * Hysteresis & Temporal Logic: Made use of a deadband (74-70), temperature is kept within this ideal range by the valves/ducts and fans that adjust dynamically according to the heat/lack of heat of the room. A guard against Short-Cycling was also implemented by making sure the fan stays in its current state for at least three cycles (or as defined by the user) before being allowed to toggle to the next state, ensuring rapid oscillation between states that causes wear and damage to equipment is avoided
-
+    
         * Economizer Logic (Energy-Saver): Added an energy-saving feature. The program first checks if the temperature outside is below a certain threshold (65 degrees Fahrenheit in this case) and then opens the outdoor dampers for cooling instead of the chilled water valves to save energy.
 
     Technical Stack:
