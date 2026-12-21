@@ -1,40 +1,129 @@
+# Direct Digital Control (DDC) Simulator
+### Air Handling Unit (AHU) Sequence of Operations & Variable Air Volume (VAV) Control Engine
 
+## Overview
 
-Overview: This project was developed by me as a capstone during my studies of the concept of Building Automation Systems (BAS) as a way of solidifying and implementing what I've learned, as well as developing tangible results showcasing proof of understanding of the concepts present and practiced in the industry 
+The Direct Digital Control (DDC) Simulator is a Java-based Building Automation System (BAS) simulation project developed as an academic capstone. It was designed to explore, implement, and demonstrate fundamental concepts used in commercial building automation and HVAC control systems.
 
+The project translates theoretical knowledge of HVAC automation, control sequences, safety interlocking, and energy management into a functional software simulation. It serves as a practical demonstration of how a Direct Digital Controller (DDC) manages an Air Handling Unit (AHU) through real-time monitoring, automated decision-making, and dynamic control logic.
 
+## Project Description
 
+The simulator implements an industry-inspired Air Handling Unit (AHU) control sequence, incorporating equipment safety mechanisms, proportional cooling control, and energy-efficient economizer operation.
 
-Project Title: Direct Digital Control (DDC) Simulator: Air Handling Unit (AHU) Sequence of Operations & Variable Air Volume (VAV) Control Engine
+It simulates the interaction between critical HVAC components, including the supply fan, chilled water valve, and outdoor air dampers, while responding dynamically to room temperature conditions, system alarms, and predefined operating parameters.
 
-Description:
-    A functional Java-based Direct Digital Control (DDC) simulator for an Air Handling Unit (AHU) simulating and implementing standard industry-based safety interlocking (Smoke, Fan Failure, Temperature               Sensor Failure Alarms), proportional Variable Air Volume (VAV) modulation (Chilled Water Valves, Outdoor Ducts), and energy-efficient economizer cycles (If cold outside, make use of cold outdoor temperatures      instead of chilled-water to save energy).
+## Key Features & Implementations
 
-Present Features:
+### 1. Sequence of Operations (SOO) & Startup Interlocking
 
-   * Sequence of Operations (SOO): Before the fan is turned on, the system initially checks for the Valve-Fan Handshake, if either the chilled water valve or the outdoor ducts (should the temperature outside be        sufficiently cold) are open at a certain amount (50% in this case) to ensure the fan isn't just blowing warm air into the room.
+Implements a startup sequence that verifies the availability of sufficient cooling before activating the supply fan.
 
-   * Proportional Control (Variable Air Volume or VAV): The chilled water valve and/or outdoor damps are AO (Analog Output), they open according to the cooling demand for the room, and gradually close as the           room cools and approaches the ideal temperature
+- Introduces a **Valve-Fan Handshake** mechanism that checks whether the chilled water valve or outdoor air dampers have reached a minimum opening threshold (50% by default).
+- Prevents the fan from operating without an established cooling path.
+- Ensures that the required cooling components are appropriately positioned before fan activation.
 
-   * Safety Interlocking: Before everything else, the system INITIALLY checks if any alarms (Smoke, Fan Failure, or Temperature Sensor Failure) are triggered and adjusts accordingly. Smoke and Fan Failure alarms       HARD OVERRIDE the fan to closed to ensure safety of both people and equipment. Temperature Sensor Failure keeps the fan and valve at full-blast as a safety precaution when temperature reading is out of            bounds and is therefore unreliable
+### 2. Proportional Control (VAV Modulation)
 
-   * Hysteresis & Temporal Logic: Made use of a deadband (74-70), temperature is kept within this ideal range by the valves/ducts and fans that adjust dynamically according to the heat/lack of heat of the room. A      guard against Short-Cycling was also implemented by making sure the fan stays in its current state for at least three cycles (or as defined by the user) before being allowed to toggle to the next state,           ensuring rapid oscillation between states that causes wear and damage to equipment is avoided
-    
-   * Economizer Logic (Energy-Saver): Added an energy-saving feature. The program first checks if the temperature outside is below a certain threshold (65 degrees Fahrenheit in this case) and then opens the            outdoor dampers for cooling instead of the chilled water valves to save energy.
+Implements dynamic cooling control through proportional modulation of the system's analog outputs.
 
-Technical Stack:
+- Simulates Analog Output (AO) control of the chilled water valve and outdoor air dampers.
+- Adjusts actuator positions according to the room's cooling demand.
+- Gradually reduces valve or damper openings as the room temperature approaches its target range.
+- Provides responsive temperature regulation rather than relying solely on binary ON/OFF control.
 
-   * Programming Language: Java (OpenJDK 21)
-   * Architectural Implementation: State-Machine Logic / Real-Time Simulation Loop
-   * User Interface: Command-Line Interface based Real-Time Human Machine Interface (HMI)
+### 3. Safety Interlocking & Alarm Management
 
-How To Run:
+Implements priority-based safety logic to monitor critical system conditions and override normal operating sequences when necessary.
 
-   1. First, clone the github repository
-        https://github.com/JollyRotten04/DDCSimulator-BAS.git
+- **Smoke Alarm:** Overrides normal operation and shuts down the supply fan.
+- **Fan Failure Alarm:** Overrides normal operation and commands the fan to the OFF state.
+- **Temperature Sensor Failure:** Detects invalid or out-of-range temperature readings and activates a predefined fallback operating mode.
 
-   2. Compile the program
-        javac DDCSimulator.java
+Safety alarms take priority over normal control operations, ensuring that critical system conditions are handled before ordinary temperature regulation.
 
-   3. Run the program
-        java DDCSimulator
+*Note: The temperature sensor failure fallback is a simulated control strategy and should not be interpreted as a universally recommended HVAC safety response. Actual fail-safe behavior requires application-specific engineering and equipment protection requirements.*
+
+### 4. Hysteresis & Temporal Logic
+
+Implements temperature deadband control and anti-short-cycling mechanisms to improve operational stability.
+
+- Uses a configurable temperature deadband of **70°F–74°F** to maintain room temperature within the desired operating range.
+- Prevents unnecessary actuator adjustments when temperature remains within the acceptable range.
+- Implements a minimum-state-duration mechanism that requires the fan to remain in its current state for at least three simulation cycles (configurable) before permitting another state transition.
+- Reduces rapid ON/OFF oscillations that can contribute to unnecessary equipment wear.
+
+### 5. Economizer Logic (Energy Optimization)
+
+Implements an outdoor air economizer strategy to reduce reliance on mechanical cooling when favorable outdoor conditions are available.
+
+- Monitors outdoor temperature against a configurable economizer threshold of **65°F**.
+- Prioritizes outdoor air cooling through damper modulation when outdoor conditions are suitable.
+- Reduces or avoids chilled water valve operation when economizer cooling can satisfy the cooling demand.
+- Simulates an energy-conscious cooling strategy commonly found in modern HVAC automation systems.
+
+## Technical Stack
+
+| Component | Technology / Implementation |
+|---|---|
+| Programming Language | Java |
+| Runtime / Development Environment | OpenJDK 21 |
+| Control Architecture | State-Machine Logic |
+| Simulation Engine | Real-Time Simulation Loop |
+| Control Methodology | Proportional Control, Hysteresis & Temporal Logic |
+| User Interface | Command-Line Interface (CLI) |
+| Interface Concept | Text-Based Human-Machine Interface (HMI) |
+
+## How to Run
+
+### Prerequisites
+
+- Java Development Kit (JDK) 21 or later
+- Command-line terminal or IDE with Java support
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/JollyRotten04/DDCSimulator-BAS.git
+```
+
+### 2. Navigate to the Project Directory
+
+```bash
+cd DDCSimulator-BAS
+```
+
+### 3. Compile the Program
+
+```bash
+javac DDCSimulator.java
+```
+
+### 4. Run the Simulator
+
+```bash
+java DDCSimulator
+```
+
+## Project Objectives
+
+This project was developed to demonstrate the practical application of Building Automation System concepts through software engineering. Its primary objectives include:
+
+- Translating HVAC Sequence of Operations into executable control logic.
+- Understanding the relationship between sensors, actuators, and automated equipment.
+- Implementing safety interlocks and alarm-priority handling.
+- Exploring proportional control and temperature regulation.
+- Demonstrating energy optimization through economizer operation.
+- Applying state-machine architecture and temporal constraints to real-time simulation.
+
+## Project Context
+
+**Project Type:** Academic Capstone / Personal Portfolio Project  
+**Domain:** Building Automation Systems (BAS) / HVAC Controls  
+**System:** Air Handling Unit (AHU)  
+**Control Strategy:** Direct Digital Control (DDC)  
+**Language:** Java (OpenJDK 21)
+
+---
+
+*This project is an educational simulation of selected HVAC control concepts. It is not intended to directly control physical HVAC equipment or replace a certified Building Automation System controller.*
