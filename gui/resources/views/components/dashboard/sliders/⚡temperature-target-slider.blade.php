@@ -4,7 +4,7 @@ use Livewire\Component;
 
 new class extends Component
 {
-    public float $temperatureTargetSliderValue = 50;
+    public float $temperatureTargetSliderValue = 72;
 
     public function updateSliderValue($value)
     {
@@ -32,8 +32,6 @@ new class extends Component
             },
 
             init() {
-                $wire.updateSliderValue(this.value);
-
                 const observer = new MutationObserver(() => {
                     this.isDark = document.documentElement.classList.contains('dark');
                 });
@@ -62,7 +60,7 @@ new class extends Component
                 type="range"
                 :min="min"
                 :max="max"
-                :step="step"
+                step="1"
                 x-model.number="value"
                 @input.debounce.150ms="$wire.updateSliderValue(value)"
                 class="w-full h-2 appearance-none cursor-pointer rounded-full

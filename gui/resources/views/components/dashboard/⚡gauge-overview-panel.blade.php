@@ -10,8 +10,9 @@ new class extends Component
     public float $outdoorAirTemperature = 0;
     public float $outdoorAirHumidity = 0;
     public float $supplyFanSpeed = 0;
+    public float $targetTemperature = 72;
 
-    public function mount($indoorTemp, $indoorCO2, $indoorHumidity, $outdoorTemp, $outdoorHumidity, $supplyFanSpeed)
+    public function mount($indoorTemp, $indoorCO2, $indoorHumidity, $outdoorTemp, $outdoorHumidity, $supplyFanSpeed, $targetTemp = 72)
     {
         $this->indoorAirTemperature = $indoorTemp;
         $this->indoorAirCO2 = $indoorCO2;
@@ -19,6 +20,7 @@ new class extends Component
         $this->outdoorAirTemperature = $outdoorTemp;
         $this->outdoorAirHumidity = $outdoorHumidity;
         $this->supplyFanSpeed = $supplyFanSpeed;
+        $this->targetTemperature = $targetTemp;
     }
 };
 ?>
@@ -28,7 +30,7 @@ new class extends Component
         <div class="relative flex flex-1 gap-3 z-10">
 
             <!-- Gauges -->
-            <div class="flex gap-2 overflow-hidden min-h-0 items-center">
+            <div class="flex gap-2 overflow-hidden min-h-0 items-start self-center">
                 <livewire:dashboard.gauges.indoor-temperature :value="$indoorAirTemperature" />
                 <livewire:dashboard.gauges.indoor-co2 :value="$indoorAirCO2" />
                 <livewire:dashboard.gauges.indoor-humidity :value="$indoorAirHumidity" />
@@ -42,7 +44,7 @@ new class extends Component
 
                 <!-- Temperature Target Slider -->
                 <div class="">
-                    <livewire:dashboard.sliders.temperature-target-slider />
+                    <livewire:dashboard.sliders.temperature-target-slider :temperatureTargetSliderValue="$targetTemperature" />
                 </div>
 
                 <!-- Alarms -->

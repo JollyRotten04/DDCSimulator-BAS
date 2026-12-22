@@ -22,11 +22,11 @@ new class extends Component
 
 <div class="flex flex-col items-center gap-2">
     <div class="overflow-hidden shadow-2xl border-2 rounded-md bg-[#2f3032] border-stone-400 relative">
-        <div id="indoor-co2-gauge" class="flex select-none justify-center rounded-full w-14 h-8" wire:ignore></div>
-        <canvas id="indoor-co2-overlay" class="absolute inset-0 pointer-events-none" width="56" height="32"></canvas>
+        <div id="indoor-co2-gauge" class="flex select-none justify-center w-14 h-11" wire:ignore></div>
+        <canvas id="indoor-co2-overlay" class="absolute inset-0 pointer-events-none" width="56" height="44"></canvas>
     </div>
 
-    <p class="text-black select-none dark:text-white text-[0.4rem] uppercase">Indoor CO2</p>
+    <p class="text-black select-none dark:text-white text-[0.4rem] text-center uppercase">Indoor CO2</p>
 </div>
 
 @script
@@ -36,7 +36,7 @@ new class extends Component
     let threshold = 1000;
 
     function calcPercentage(val) {
-        return ((val - minCO2) / (maxCO2 - minCO2)) * 100;
+        return Math.min(100, Math.max(0, ((val - minCO2) / (maxCO2 - minCO2)) * 100));
     }
 
     function getColor(val) {
@@ -51,9 +51,15 @@ new class extends Component
 
         ctx.clearRect(0, 0, w, h);
 
-        const cx = w / 2;
-        const cy = h;
-        const radius = w * 0.38;
+        // Use the drawn track's position so the mark always sits on the bar
+        const track = document.querySelector('#indoor-co2-gauge .apexcharts-radialbar-track path');
+        if (!track) return;
+        const trackBox = track.getBoundingClientRect();
+        const canvasBox = canvas.getBoundingClientRect();
+        const trackRadius = trackBox.width / 2;
+        const radius = trackRadius + 3;
+        const cx = trackBox.left - canvasBox.left + trackRadius;
+        const cy = trackBox.top - canvasBox.top + trackRadius;
 
         [threshold].forEach(val => {
             const pct = (val - minCO2) / (maxCO2 - minCO2);
@@ -62,8 +68,8 @@ new class extends Component
 
             const x1 = cx + radius * Math.cos(angleRad);
             const y1 = cy - radius * Math.sin(angleRad);
-            const x2 = cx + (radius - 5) * Math.cos(angleRad);
-            const y2 = cy - (radius - 5) * Math.sin(angleRad);
+            const x2 = cx + (radius - 6) * Math.cos(angleRad);
+            const y2 = cy - (radius - 6) * Math.sin(angleRad);
 
             ctx.beginPath();
             ctx.moveTo(x1, y1);
@@ -79,9 +85,10 @@ new class extends Component
     var options = {
         series: [calcPercentage(currentCO2)],
         chart: {
-            height: 72,
-            width: 256,
+            height: 56,
+            width: 56,
             type: 'radialBar',
+            sparkline: { enabled: true },
             animations: { enabled: true, easing: 'easeinout', speed: 800 },
             events: {
                 rendered: () => drawTicks(),
@@ -92,15 +99,16 @@ new class extends Component
             radialBar: {
                 startAngle: -90,
                 endAngle: 90,
-                hollow: { margin: 15, size: '30%', background: 'transparent' },
+                hollow: { margin: 0, size: '45%', background: 'transparent' },
                 track: { background: '#ffffff', strokeWidth: '100%' },
                 dataLabels: {
                     name: { show: false },
                     value: {
-                        fontSize: '10px',
+                        offsetY: 10,
+                        fontSize: '9px',
                         fontWeight: 'bold',
                         color: '#f8fafc',
-                        formatter: () => currentCO2 + " ppm"
+                        formatter: () => Math.round(currentCO2) + " ppm"
                     }
                 }
             }

@@ -67,43 +67,81 @@ Implements an outdoor air economizer strategy to reduce reliance on mechanical c
 | Component | Technology / Implementation |
 |---|---|
 | Programming Language | Java |
-| Runtime / Development Environment | OpenJDK 21 |
+| Runtime / Development Environment | OpenJDK 21 (builds for Java 17 or later) |
 | Control Architecture | State-Machine Logic |
 | Simulation Engine | Real-Time Simulation Loop |
 | Control Methodology | Proportional Control, Hysteresis & Temporal Logic |
-| User Interface | Command-Line Interface (CLI) |
+| User Interface | Command-Line Interface (CLI) and optional web dashboard (Laravel, Livewire) |
+| Simulator-Dashboard Link | Redis (settings) and HTTP (live readings) |
 | Interface Concept | Text-Based Human-Machine Interface (HMI) |
 
 ## How to Run
 
+The project has two parts: the Java simulator, which contains the control logic and the CLI display, and an optional Laravel web dashboard in `gui/`. They exchange settings through Redis.
+
 ### Prerequisites
 
-- Java Development Kit (JDK) 21 or later
-- Command-line terminal or IDE with Java support
+- Java Development Kit (JDK) 17 or later, and Maven
+- Redis running on `localhost:6379` (the simulator does not start without it)
+- For the web dashboard: PHP 8.2 or later with the `redis` extension, Composer, and Node.js 20.19 or later
 
 ### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/JollyRotten04/DDCSimulator-BAS.git
-```
-
-### 2. Navigate to the Project Directory
-
-```bash
 cd DDCSimulator-BAS
 ```
 
-### 3. Compile the Program
+### 2. Build the Simulator
 
 ```bash
-javac DDCSimulator.java
+mvn package
 ```
 
-### 4. Run the Simulator
+### 3. Run the Simulator (CLI only)
 
 ```bash
-java DDCSimulator
+java -jar target/simulator-1.0.jar
 ```
+
+Press `Ctrl+C` to stop it.
+
+### 4. Run with the Web Dashboard
+
+Set up the dashboard once:
+
+```bash
+cd gui
+composer install
+npm ci
+npm run build
+cp .env.example .env
+php artisan key:generate
+php artisan migrate --force
+```
+
+Start the dashboard from the `gui` folder:
+
+```bash
+php artisan serve
+```
+
+Then start the simulator from the project root in a second terminal, pointing it at the dashboard.
+
+macOS / Linux:
+
+```bash
+DASHBOARD_URL=http://127.0.0.1:8000/api/ahu/update java -jar target/simulator-1.0.jar
+```
+
+Windows PowerShell:
+
+```powershell
+$env:DASHBOARD_URL = "http://127.0.0.1:8000/api/ahu/update"
+java -jar target/simulator-1.0.jar
+```
+
+Open `http://127.0.0.1:8000` in a browser. Keep `APP_NAME=Laravel` in `gui/.env`: it sets the prefix of the Redis keys the simulator reads.
 
 ## Project Objectives
 

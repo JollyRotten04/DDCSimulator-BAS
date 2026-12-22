@@ -36,7 +36,6 @@ public class DDCSimulator {
     public static boolean fanRunning = false; // Flagger to check if fan is actually running
     public static boolean coolingValveOn = false; // Flagger to check if cooling valve is active
     public static double valvePosition = 0; // Valve position percentage (0.2 (20%) - 1.0 (100%))
-    public static boolean firstCycle = true; // To keep track if firstCycle has passed 
     public static double temperatureOutside = 70; // Keeps track of temperature outside for decision to use instead of chilled water to save energy
     public static boolean damperOpen = false; // Flagger to check if outdoor dampers are open or not
     public static double outdoorDampersPosition = 0; // Dampers for outdoor cool air to come in if it's cold outside (0 (0%) - 1 (100%))
@@ -61,15 +60,21 @@ public class DDCSimulator {
 
     // Constants
     public static int minOffOnCycles = 3; // Minimum number of cycles to wait before turning the fan on or off to prevent short-cycling
-    public static double fullSpeedTemp = 80; // Temperature at which fan should run at full speed for VAV control
-    public static double shutOffTemp = 74; // Temperature at which fan should shut off for VAV control
+    public static double fullSpeedOffset = 8; // Degrees above target at which cooling demand reaches 100% (80F at the default 72F target)
+    public static double startOffset = 2; // Degrees above target at which the fan may start (74F at the default 72F target)
     public static double outdoorCO2Levels = 400; // In parts per million (PPM), used as a baseline
 
     // Manual Overrides from Dashboard
     public static boolean manualSupplyFanOverride = false;
-    // public static double manualSupplyFanSpeed = 0; // For manual override of fan speed from dashboard
+    public static double manualSupplyFanSpeed = 0; // Fan speed (0 - 1) used while the fan override is active
     public static boolean manualCoolingValveOverride = false;
     public static boolean manualOutdoorDampersOverride = false;
+    public static double manualCoolingValvePosition = 0; // Valve position (0 - 1) used while the valve override is active
+    public static double manualOutdoorDampersPosition = 0; // Damper position (0 - 1) used while the damper override is active
+
+    // Alarm simulation from Dashboard
+    public static boolean simulateSensorFailure = false;
+    public static boolean fanFailureDetected = false; // Latched once the fan fails to start, so the fan is not retried automatically
 
     private static final String DASHBOARD_URL =
         System.getenv().getOrDefault("DASHBOARD_URL", "https://gui.test/api/ahu/update");
@@ -83,7 +88,8 @@ public class DDCSimulator {
     public static class SystemState {
 
         public int i = 0; // Cycle counter for fan failure detection
-        public int minCycleCounter = 0; // Counter to track minimum off/on cycles for fan
+        public int minCycleCounter = 0; // Cycles left before automatic control may start or stop the fan again
+        public boolean lastStartFan = false; // Fan command from the previous cycle, used to detect a change
         public int humidifierCycleCounter = 0;
     }
 
@@ -102,7 +108,7 @@ public class DDCSimulator {
     public static void toggleFan(DDCSimulator.SystemState state) throws InterruptedException {
 
         // Make the necessary computations for cooling demand first
-        double coolingNeeded = (roomTemperatureF - targetTemperatureF) / (fullSpeedTemp - targetTemperatureF);
+        double coolingNeeded = (roomTemperatureF - targetTemperatureF) / fullSpeedOffset;
 
         coolingNeeded = Math.max(0.0, Math.min(1.0, coolingNeeded));
 
@@ -137,78 +143,98 @@ public class DDCSimulator {
             valvePosition = 0;
         }
 
-        // Check the alarms first (highest priority)
-        // Smoke Alarm and/or Fan Failure Alarm
-        if (smokeAlarm || fanFailureAlarm) {
-            startFan = false; // Keep fan off if smoke alarm is on
-            fanRunning = false;
-            state.minCycleCounter = 0; // Emergency override
-        } // Sensor Failure Alarm
-        else if ((roomTemperatureF < 40 || roomTemperatureF > 110) && !manualSupplyFanOverride) { // If the temperature sensor reports an out-of-bounds value and manual override is not active, trigger sensor failure alarm and turn on the fan as a safety measure
-            sensorFailureAlarm = true; // Trigger sensor failure alarm
-            startFan = true; // Override to turn on the fan (better to have on than off in case of sensor failure)
-            fanRunning = true;
-            fanSpeed = 1; // Set fan to full speed for safety
-        } // Temporal Logic: Lock cycle logic to prevent short-cycling, counts down from the defined value of minOffOnCycles until it hits zero, then it proceeds to normal operation
-        else if (state.minCycleCounter > 0 && !firstCycle) {
+        // Apply manual positions from the dashboard, safety alarms below still take priority
+        if (manualCoolingValveOverride) {
+            valvePosition = manualCoolingValvePosition;
+        }
+        if (manualOutdoorDampersOverride) {
+            outdoorDampersPosition = manualOutdoorDampersPosition;
+        }
+
+        // The check is negated so that an invalid (NaN) reading also counts as a failure
+        sensorFailureAlarm = simulateSensorFailure || !(roomTemperatureF >= 40 && roomTemperatureF <= 110);
+
+        // Temporal Logic: count down the short-cycling lock. Only automatic starts and stops wait for it,
+        // safety alarms and manual control act immediately
+        if (state.minCycleCounter > 0) {
             state.minCycleCounter--;
         }
+        boolean fanLocked = state.minCycleCounter > 0;
 
-        if (relativeHumidity < 30) {
-            if (state.humidifierCycleCounter >= minOffOnCycles && fanRunning) {
-                humidifierRunning = true;
-                dehumidificationMode = false;
-                state.humidifierCycleCounter = 0;
-            } else {
-                state.humidifierCycleCounter++;
-            }
-        } else if (relativeHumidity >= 40 && relativeHumidity < 60) {
-
-            // Turn off dehumidification mode once relative humidity reaches a safe range
-            if (relativeHumidity <= 50) {
-                dehumidificationMode = false;
-            }
-
-            if (state.humidifierCycleCounter == minOffOnCycles) {
-                humidifierRunning = false;
-                state.humidifierCycleCounter = 0;
-            }
-        } else if (relativeHumidity > 60 && !manualSupplyFanOverride) {
-
-            // Hard override the fan and cooling valve and turn them on to dehumidify
-            startFan = true;
-            dehumidificationMode = true; // Activate dehumidification mode
+        // Check the alarms first (highest priority)
+        // Smoke Alarm and/or Fan Failure Alarm: nothing below may turn the fan back on
+        if (smokeAlarm || fanFailureAlarm) {
+            startFan = false;
+            dehumidificationMode = false;
             humidifierRunning = false;
-            valvePosition = 1;
-
-            if (state.humidifierCycleCounter == minOffOnCycles) {
-                humidifierRunning = false;
-            }
-        }
-
-        // During dehumidification mode, enter reheating mode and fight against cooling to avoid dropping of temperature to extreme low
-        if (dehumidificationMode) {
-            roomTemperatureF += 5;
-            relativeHumidity -= 3;
-        } // Normal Operation
-        else {
-
-            // Temperature Increment and Decrement Logic to Simulate Temperature Fluctuation
-            if (roomTemperatureF < targetTemperatureF && fanRunning) {
-                startFan = false;
-                state.minCycleCounter = minOffOnCycles; // Reset the cycle counter when fan state change for count down, locks the fan from turning back on too quickly
-            } else if (((roomTemperatureF > shutOffTemp && !fanRunning) && (valvePosition >= 0.5 || outdoorDampersPosition >= 0.5)) && !manualSupplyFanOverride) {
-                startFan = true;
-                firstCycle = false;
-                state.minCycleCounter = minOffOnCycles; // Reset the cycle counter when fan state change for count down, locks the fan from turning back off too quickly
-            }
-        }
-
-        // Variable Air Volume (VAV) Control Logic for Dynamic Fan Speed Adjustment (Outside the start and stop fan check logic so it always recomputes as the value of the temperature changes) 
-        if (startFan) {
-            fanSpeed = Math.max(0.2, Math.min(1.0, ((roomTemperatureF - targetTemperatureF) / (fullSpeedTemp - targetTemperatureF)))); // Assigns a minimum fan speed of 20% and maximum of 100% based on temperature difference
+            valvePosition = 0;
         } else {
+            if (relativeHumidity < 30) {
+                if (state.humidifierCycleCounter >= minOffOnCycles && fanRunning) {
+                    humidifierRunning = true;
+                    dehumidificationMode = false;
+                    state.humidifierCycleCounter = 0;
+                } else {
+                    state.humidifierCycleCounter++;
+                }
+            } else if (relativeHumidity >= 40 && relativeHumidity < 60) {
+
+                // Turn off dehumidification mode once relative humidity reaches a safe range
+                if (relativeHumidity <= 50) {
+                    dehumidificationMode = false;
+                }
+
+                if (state.humidifierCycleCounter == minOffOnCycles) {
+                    humidifierRunning = false;
+                    state.humidifierCycleCounter = 0;
+                }
+            } else if (relativeHumidity > 60) {
+                humidifierRunning = false;
+
+                // Turn on the fan and cooling valve to dehumidify, unless the fan is under manual control or locked off
+                if (!manualSupplyFanOverride && (startFan || !fanLocked)) {
+                    startFan = true;
+                    dehumidificationMode = true; // Activate dehumidification mode
+                    if (!manualCoolingValveOverride) {
+                        valvePosition = 1;
+                    }
+                }
+            }
+
+            // During dehumidification mode, enter reheating mode and fight against cooling to avoid dropping of temperature to extreme low
+            if (dehumidificationMode) {
+                roomTemperatureF += 5;
+                relativeHumidity -= 3;
+            }
+
+            if (manualSupplyFanOverride) {
+                // startFan was set from the dashboard, leave it alone
+            } else if (sensorFailureAlarm) {
+                startFan = true; // Better to have the fan on than off when the temperature is unknown
+            } else if (!dehumidificationMode && !fanLocked) { // Normal Operation
+                if (roomTemperatureF < targetTemperatureF && fanRunning) {
+                    startFan = false;
+                } else if ((roomTemperatureF > targetTemperatureF + startOffset && !fanRunning) && (valvePosition >= 0.5 || outdoorDampersPosition >= 0.5)) {
+                    startFan = true;
+                }
+            }
+        }
+
+        // Any fan state change restarts the lock, so the fan holds its new state for at least minOffOnCycles cycles
+        if (startFan != state.lastStartFan) {
+            state.minCycleCounter = minOffOnCycles;
+            state.lastStartFan = startFan;
+        }
+
+        // Variable Air Volume (VAV) Control Logic for Dynamic Fan Speed Adjustment (Outside the start and stop fan check logic so it always recomputes as the value of the temperature changes)
+        if (!startFan) {
             fanSpeed = 0;
+        } else if (manualSupplyFanOverride) {
+            fanSpeed = manualSupplyFanSpeed;
+        } else if (sensorFailureAlarm) {
+            fanSpeed = 1; // Full speed for safety
+        } else {
+            fanSpeed = Math.max(0.2, Math.min(1.0, (roomTemperatureF - targetTemperatureF) / fullSpeedOffset)); // Assigns a minimum fan speed of 20% and maximum of 100% based on temperature difference
         }
 
         if (relativeHumidity >= 40) {
@@ -233,6 +259,7 @@ public class DDCSimulator {
         if (startFan && !fanRunning) {
             state.i++; // Increment the "Failure to Start" timer
             if (state.i >= 2) {
+                fanFailureDetected = true;
                 fanFailureAlarm = true;
             }
         } else {
@@ -266,7 +293,9 @@ public class DDCSimulator {
         co2DamperDemand = Math.max(0.0, Math.min(1.0, co2DamperDemand));
 
         // Dampers take the highest demand (Cooling OR CO2)
-        outdoorDampersPosition = Math.max(outdoorDampersPosition, co2DamperDemand);
+        if (!manualOutdoorDampersOverride) {
+            outdoorDampersPosition = Math.max(outdoorDampersPosition, co2DamperDemand);
+        }
 
         // Washout logic 
         double currentExcess = indoorCO2Levels - 400.0;
@@ -310,7 +339,9 @@ public class DDCSimulator {
                     .build();
             // ----------------------------------------------
 
-            String json = String.format("{\"temp\": %.2f, \"fanSpeed\": %.2f, \"fanRunning\": %b, \"humidifierOn\": %b, \"dehumidificationMode\": %b, \"outdoorTempF\": %.2f, \"damperOpen\": %b, \"outdoorDampersPosition\": %.2f, \"valvePosition\": %.2f, \"coolingValveOpen\": %b, \"relativeHumidity\": %.2f, \"outdoorHumidity\": %.2f, \"indoorCO2Levels\": %.2f, \"pipeBurst\": %b, \"pipeFrozen\": %b, \"beltSnapped\": %b}", temp, fanSpeed, fanRunning, humidifierRunning, dehumidificationMode, temperatureOutside, damperOpen, outdoorDampersPosition * 100, valvePosition * 100, coolingValveOn, relativeHumidity, outdoorHumidity, indoorCO2Levels, pipeBurst, pipeFrozen, beltSnapped);
+            // JSON has no NaN, so an invalid reading is sent as null
+            String tempJson = Double.isFinite(temp) ? String.format("%.2f", temp) : "null";
+            String json = String.format("{\"temp\": %s, \"fanSpeed\": %.2f, \"fanRunning\": %b, \"humidifierOn\": %b, \"dehumidificationMode\": %b, \"outdoorTempF\": %.2f, \"damperOpen\": %b, \"outdoorDampersPosition\": %.2f, \"valvePosition\": %.2f, \"coolingValveOpen\": %b, \"relativeHumidity\": %.2f, \"outdoorHumidity\": %.2f, \"indoorCO2Levels\": %.2f, \"pipeBurst\": %b, \"pipeFrozen\": %b, \"beltSnapped\": %b, \"smokeAlarm\": %b, \"fanFailureAlarm\": %b, \"sensorFailureAlarm\": %b, \"moldAlarm\": %b}", tempJson, fanSpeed, fanRunning, humidifierRunning, dehumidificationMode, temperatureOutside, damperOpen, outdoorDampersPosition * 100, valvePosition * 100, coolingValveOn, relativeHumidity, outdoorHumidity, indoorCO2Levels, pipeBurst, pipeFrozen, beltSnapped, smokeAlarm, fanFailureAlarm, sensorFailureAlarm, moldAlarm);
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(DASHBOARD_URL))
@@ -337,45 +368,27 @@ public class DDCSimulator {
         SystemState state = new SystemState();
 
         while (true) {
-            // fanSpeed = getRedisDouble("manualSupplyFanSpeed", fanSpeed);
-            // valvePosition         = getRedisDouble("manualCooligValvePosition", valvePosition);
-            // System.out.println("Manual Fan Speed from Dashboard: " + fanSpeed);
-
-//             String rawValue = jedis.get("laravel-database-manualSupplyFanSpeed");
-// System.out.println("RAW Redis value for manualSupplyFanSpeed: [" + rawValue + "]");
-            // roomTemperatureF = getRedisDouble("laravel-database-roomTempeerature", roomTemperatureF);
-            // manualSupplyFanOverride = getRedisBoolean("laravel-database-manualSupplyFanOverride", true);
-            // manualCoolingValveOverride = getRedisBoolean("laravel-database-manualCoolingValveOverride", false);
-            // manualOutdoorDampersOverride = getRedisBoolean("laravel-database-manualOutdoorDampersOverride", false);
-
-            System.out.println("RAW manualSupplyFanOverride: " + jedis.get("laravel-database-manualSupplyFanOverride"));
-            System.out.println("RAW manualCoolingValveOverride: " + jedis.get("laravel-database-manualCoolingValveOverride"));
-            System.out.println("RAW manualOutdoorDampersOverride: " + jedis.get("laravel-database-manualOutdoorDampersOverride"));
-
-            manualSupplyFanOverride = getRedisBoolean("laravel-database-manualSupplyFanOverride", true);
+            // Dashboard positions and speeds are percentages, the simulator works with 0 - 1
+            manualSupplyFanOverride = getRedisBoolean("laravel-database-manualSupplyFanOverride", false);
+            manualSupplyFanSpeed = getRedisDouble("laravel-database-manualSupplyFanSpeed", 0) / 100;
             manualCoolingValveOverride = getRedisBoolean("laravel-database-manualCoolingValveOverride", false);
+            manualCoolingValvePosition = getRedisDouble("laravel-database-manualCoolingValvePosition", 0) / 100;
             manualOutdoorDampersOverride = getRedisBoolean("laravel-database-manualOutdoorDampersOverride", false);
-
-            System.out.println("Manual Supply Fan Override: " + manualSupplyFanOverride);
-            System.out.println("Manual Cooling Valve Override: " + manualCoolingValveOverride);
+            manualOutdoorDampersPosition = getRedisDouble("laravel-database-manualOutdoorDampersPosition", 0) / 100;
 
             targetTemperatureF = getRedisDouble("laravel-database-manualTargetTemp", targetTemperatureF);
-            startFan = getRedisBoolean("laravel-database-manualSupplyFanStatus", startFan);
-            if (!startFan) {
-                fanSpeed = 0;
-                fanRunning = false;
-            } else{
-                fanSpeed = getRedisDouble("laravel-database-manualSupplyFanSpeed", 0);
-                fanRunning = true;
+            if (manualSupplyFanOverride) {
+                startFan = getRedisBoolean("laravel-database-manualSupplyFanStatus", false) && manualSupplyFanSpeed > 0;
             }
-            valvePosition = getRedisDouble("laravel-database-manualCoolingValvePosition", valvePosition);
-            outdoorDampersPosition = getRedisDouble("laravel-database-manualOutdoorDampersPosition", outdoorDampersPosition);
             // temperatureOutside  = getRedisDouble("outdoorTemp",          temperatureOutside);
             // outdoorHumidity     = getRedisDouble("outdoorHumidity",      outdoorHumidity);
             // relativeHumidity    = getRedisDouble("relativeHumidity",     relativeHumidity);
             // indoorCO2Levels     = getRedisDouble("indoorCO2Levels",      indoorCO2Levels);
             // peopleInRoom        = (int) getRedisDouble("peopleInRoom",   peopleInRoom);
             smokeAlarm          = getRedisBoolean("laravel-database-smokeAlarm",          smokeAlarm);
+            fanFailureAlarm     = fanFailureDetected || getRedisBoolean("laravel-database-fanFailureAlarm", false);
+            simulateSensorFailure = getRedisBoolean("laravel-database-sensorFailureAlarm", false);
+            moldAlarm           = getRedisBoolean("laravel-database-moldAlarm",           false);
             pipeBurst           = getRedisBoolean("laravel-database-pipeBurst",           pipeBurst);
             pipeFrozen          = getRedisBoolean("laravel-database-pipeFrozen",          pipeFrozen);
             beltSnapped         = getRedisBoolean("laravel-database-beltSnapped",         beltSnapped);
@@ -394,8 +407,8 @@ public class DDCSimulator {
             System.out.println("Room Temperature: [ " + String.format("%.2f", roomTemperatureF) + " F ] " + "\t| |\t" + "OUTDOOR TEMPERATURE: " + " [ " + String.format("%.2f", temperatureOutside) + " F ] ");
             System.out.println("Target Temperature: [ " + String.format("%.2f", targetTemperatureF) + " F ] " + "\t| |\t" + "OUTDOOR TEMPERATURE: ECONOMIZER");
             System.out.println("========================================================================");
-            System.out.println("Fan Status: [ " + (fanRunning ? "RUNNING" : "STOPPED") + " ] " + "| |" + " Damper Position " + " [ " + String.format("%.2f", outdoorDampersPosition) + "% ] ");
-            System.out.println("Fan Speed: [ " + String.format("%.2f", fanSpeed) + "% ] " + "| |" + " Valve Position " + " [ " + String.format("%.2f", valvePosition) + "% ] ");
+            System.out.println("Fan Status: [ " + (fanRunning ? "RUNNING" : "STOPPED") + " ] " + "| |" + " Damper Position " + " [ " + String.format("%.2f", outdoorDampersPosition * 100) + "% ] ");
+            System.out.println("Fan Speed: [ " + String.format("%.2f", fanSpeed * 100) + "% ] " + "| |" + " Valve Position " + " [ " + String.format("%.2f", valvePosition * 100) + "% ] ");
             System.out.println("========================================================================");
             System.out.println("Humidifier Running: [ " + (humidifierRunning ? "RUNNING" : "STOPPED") + " ] " + "| |" + " Dehumidifier Running: [ " + (dehumidificationMode ? "RUNNING" : "STOPPED") + " ] ");
             System.out.println("========================================================================");

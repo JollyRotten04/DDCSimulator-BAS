@@ -11,7 +11,7 @@ new class extends Component
 {
     // Basic information for bottom panel
     public float $roomTemperature = 0;
-    public float $targetTemperature = 0;
+    public float $targetTemperature = 72;
     public float $temperatureTargetSliderValue = 0;
 
     // Gauges for overview
@@ -34,16 +34,78 @@ new class extends Component
     public bool $pipeFrozen = false;
     public bool $beltSnapped = false;
 
-    // Manual override flags — prevent render() from overwriting manual control changes
+    // Manual override flags — slider updates are only accepted while these are on
     public bool $supplyFanOverride = false;
     public bool $damperOverride = false;
     public bool $coolingValveOverride = false;
 
     // System mode and alarms
     public int $systemMode = 0;
-    public array $alarms = [];
+    public array $alarms = [];          // Alarms switched on from the control panel
+    public array $simulatorAlarms = []; // Alarms reported by the simulator
 
-    public function mount() {}
+    // Redis keys of the control panel alarms, indexed by alarm number
+    private const ALARM_KEYS = ['smokeAlarm', 'fanFailureAlarm', 'sensorFailureAlarm', 'moldAlarm'];
+
+    // Control panel modes (indexes match the buttons)
+    public int $supplyFanMode = 0;
+    public int $valveMode = 0;
+    public int $damperMode = 0;
+
+    // Start from the settings the simulator is already using, so a page reload does not misreport them
+    public function mount()
+    {
+        try {
+            $redis = Redis::connection()->client();
+
+            $this->targetTemperature = (float) ($redis->get('manualTargetTemp') ?: 72);
+
+            foreach (self::ALARM_KEYS as $index => $key) {
+                if ($redis->get($key)) {
+                    $this->alarms[] = $index;
+                }
+            }
+
+            if ($redis->get('manualSupplyFanOverride')) {
+                $this->supplyFanOverride = true;
+                $this->supplyFanOn = (bool) $redis->get('manualSupplyFanStatus');
+                $this->supplyFanSpeed = (float) $redis->get('manualSupplyFanSpeed');
+                $this->supplyFanMode = $this->supplyFanOn ? 1 : 2;
+            }
+
+            if ($redis->get('manualCoolingValveOverride')) {
+                $this->coolingValveOverride = true;
+                $this->coolingValvePosition = (float) $redis->get('manualCoolingValvePosition');
+                $this->coolingValveOn = $this->coolingValvePosition > 0;
+                $this->valveMode = $this->positionMode($this->coolingValvePosition);
+            }
+
+            if ($redis->get('manualOutdoorDampersOverride')) {
+                $this->damperOverride = true;
+                $this->outdoorDampersPosition = (float) $redis->get('manualOutdoorDampersPosition');
+                $this->damperOn = $this->outdoorDampersPosition > 0;
+                $this->damperMode = $this->positionMode($this->outdoorDampersPosition);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Could not read control settings from Redis: ' . $e->getMessage());
+        }
+    }
+
+    // 1 = manual, 2 = fully closed, 3 = fully open
+    private function positionMode(float $position): int
+    {
+        return match (true) {
+            $position <= 0 => 2,
+            $position >= 100 => 3,
+            default => 1,
+        };
+    }
+
+    private function setTargetTemperature(float $value): void
+    {
+        $this->targetTemperature = $value;
+        Redis::connection()->client()->set('manualTargetTemp', (string) $value);
+    }
 
     public function render()
     {
@@ -63,27 +125,18 @@ new class extends Component
             $this->pipeFrozen            = $stats['pipeFrozen']           ?? $this->pipeFrozen;
             $this->beltSnapped           = $stats['beltSnapped']          ?? $this->beltSnapped;
 
-            // ── Only sync fan from cache when NOT manually overridden ──────────
-            if (!$this->supplyFanOverride) {
-                $this->supplyFanOn    = $stats['fanRunning'] ?? $this->supplyFanOn;
-                $this->supplyFanSpeed = isset($stats['fanSpeed'])
-                    ? $stats['fanSpeed'] * 100
-                    : $this->supplyFanSpeed;
-            } else {
-                // Log::info("Fan Speed held at manual override: " . $this->supplyFanSpeed);
-            }
+            $this->simulatorAlarms = array_keys(array_filter(
+                array_map(fn ($key) => $stats[$key] ?? false, self::ALARM_KEYS)
+            ));
 
-            // ── Only sync dampers from cache when NOT manually overridden ─────
-            if (!$this->damperOverride) {
-                $this->damperOn               = $stats['damperOn']               ?? $this->damperOn;
-                $this->outdoorDampersPosition = $stats['outdoorDampersPosition'] ?? $this->outdoorDampersPosition;
-            }
-
-            // ── Only sync cooling valve from cache when NOT manually overridden 
-            if (!$this->coolingValveOverride) {
-                $this->coolingValveOn       = $stats['coolingValveOn'] ?? $this->coolingValveOn;
-                $this->coolingValvePosition = $stats['valvePosition']  ?? $this->coolingValvePosition;
-            }
+            // The simulator applies manual settings itself, so always show what it reports.
+            // A safety alarm can stop equipment that is under manual control.
+            $this->supplyFanOn            = $stats['fanRunning'] ?? $this->supplyFanOn;
+            $this->supplyFanSpeed         = ($stats['fanSpeed'] ?? 0) * 100;
+            $this->outdoorDampersPosition = $stats['outdoorDampersPosition'] ?? $this->outdoorDampersPosition;
+            $this->damperOn               = $this->outdoorDampersPosition > 0;
+            $this->coolingValvePosition   = $stats['valvePosition'] ?? $this->coolingValvePosition;
+            $this->coolingValveOn         = $this->coolingValvePosition > 0;
 
             $this->dispatch(
                 'fetch-alarms',
@@ -111,8 +164,7 @@ new class extends Component
     #[On('change-target-temperature')]
     public function updatedTemperatureTargetSliderValue($value)
     {
-        $this->targetTemperature = (float)$value;
-        Cache::put('target_temperature', $this->targetTemperature, 600);
+        $this->setTargetTemperature((float) $value);
     }
 
     #[On('change-building-mode')]
@@ -120,21 +172,23 @@ new class extends Component
     {
         $this->systemMode = (int)$value;
 
-        $this->targetTemperature = match($this->systemMode) {
+        $this->setTargetTemperature(match($this->systemMode) {
             0 => 72.0,
             1 => 68.0,
             2 => 82.0,
             3 => 76.0,
             default => 72.0
-        };
-
-        Cache::put('target_temperature', $this->targetTemperature, 600);
+        });
     }
 
     #[On('change-alarms')]
     public function updateAlarms($activeAlarms)
     {
-        $this->alarms = $activeAlarms;
+        $this->alarms = array_values($activeAlarms);
+
+        foreach (self::ALARM_KEYS as $index => $key) {
+            Redis::connection()->client()->set($key, in_array($index, $this->alarms) ? 1 : 0);
+        }
     }
 
     #[On('component-status-update')]
@@ -153,7 +207,9 @@ new class extends Component
     #[Computed]
     public function systemStatus()
     {
-        if (in_array(0, $this->alarms)) {
+        $alarms = array_unique(array_merge($this->alarms, $this->simulatorAlarms));
+
+        if (in_array(0, $alarms)) {
             return [
                 'label' => 'CRITICAL: SMOKE DETECTED',
                 'class' => 'bg-red-600 animate-pulse shadow-[0_0_15px_rgba(220,38,38,0.5)]'
@@ -167,11 +223,11 @@ new class extends Component
             ];
         }
 
-        if (!empty($this->alarms)) {
+        if (!empty($alarms)) {
             $labels = [];
-            if (in_array(1, $this->alarms)) $labels[] = 'FAN';
-            if (in_array(2, $this->alarms)) $labels[] = 'TEMPERATURE SENSOR';
-            if (in_array(3, $this->alarms)) $labels[] = 'MOLD';
+            if (in_array(1, $alarms)) $labels[] = 'FAN';
+            if (in_array(2, $alarms)) $labels[] = 'TEMPERATURE SENSOR';
+            if (in_array(3, $alarms)) $labels[] = 'MOLD';
 
             return [
                 'label' => implode(' & ', $labels) . ' FAILURE ALARM',
@@ -260,12 +316,14 @@ new class extends Component
                 $this->damperOn       = true;
                 $this->damperOverride = false;
                 Redis::connection()->client()->set('manualOutdoorDampersPosition', $this->outdoorDampersPosition);
+                Redis::connection()->client()->set('manualOutdoorDampersOverride', 0);
                 break;
 
             case 'dampersManual':
                 $this->damperOn       = true;
                 $this->damperOverride = true;
                 Redis::connection()->client()->set('manualOutdoorDampersPosition', $this->outdoorDampersPosition);
+                Redis::connection()->client()->set('manualOutdoorDampersOverride', 1);
                 break;
 
             case 'dampersClose':
@@ -273,6 +331,7 @@ new class extends Component
                 $this->outdoorDampersPosition = 0;
                 $this->damperOverride         = true;
                 Redis::connection()->client()->set('manualOutdoorDampersPosition', 0);
+                Redis::connection()->client()->set('manualOutdoorDampersOverride', 1);
                 break;
 
             case 'dampersPurge':
@@ -280,6 +339,7 @@ new class extends Component
                 $this->outdoorDampersPosition = 100;
                 $this->damperOverride         = true;
                 Redis::connection()->client()->set('manualOutdoorDampersPosition', 100);
+                Redis::connection()->client()->set('manualOutdoorDampersOverride', 1);
                 break;
         }
 
@@ -457,6 +517,32 @@ new class extends Component
                                             <img src="{{ asset('images/historyIconWhite.svg') }}" draggable="false" class="h-4 w-4 select-none" alt="History">
                                         </div>
                                     </button>
+
+                                    <button
+                                        type="button"
+                                        wire:ignore
+                                        x-data="{
+                                            isFullscreen: !!document.fullscreenElement,
+                                            toggle() {
+                                                const change = document.fullscreenElement
+                                                    ? document.exitFullscreen()
+                                                    : document.documentElement.requestFullscreen();
+                                                change.catch(error => console.warn('Could not change fullscreen mode:', error));
+                                            }
+                                        }"
+                                        x-show="document.fullscreenEnabled"
+                                        x-on:click="toggle()"
+                                        x-on:fullscreenchange.document="isFullscreen = !!document.fullscreenElement"
+                                        x-bind:aria-label="isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'"
+                                        x-bind:title="isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'"
+                                        class="p-1 rounded-md shadow-xl border border-black cursor-pointer text-black dark:border-white dark:text-white"
+                                        draggable="false"
+                                    >
+                                        <svg class="h-4 w-4 select-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path x-show="!isFullscreen" d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6" />
+                                            <path x-show="isFullscreen" style="display: none" d="M9 3v6H3M21 9h-6V3M15 21v-6h6M3 15h6v6" />
+                                        </svg>
+                                    </button>
                                 </div>
                             </div>
                         </div>
@@ -471,6 +557,7 @@ new class extends Component
                         :outdoorTemp="$outdoorAirTemperature"
                         :outdoorHumidity="$outdoorAirHumidity"
                         :supplyFanSpeed="$supplyFanSpeed"
+                        :targetTemp="$targetTemperature"
                         :supplyFanOn="$supplyFanOn"
                         :damperOn="$damperOn"
                         :coolingValveOn="$coolingValveOn"
@@ -490,7 +577,7 @@ new class extends Component
                 </div>
             </div>
 
-            <livewire:dashboard.control-panel :buildingMode="$systemMode" :alarms="$alarms" :supplyFanSpeed="$supplyFanSpeed" :coolingValvePosition="$coolingValvePosition" :damperPosition="$outdoorDampersPosition"/>
+            <livewire:dashboard.control-panel :buildingMode="$systemMode" :alarms="$alarms" :supplyFanSpeed="$supplyFanSpeed" :coolingValvePosition="$coolingValvePosition" :damperPosition="$outdoorDampersPosition" :supplyFanMode="$supplyFanMode" :valveMode="$valveMode" :damperMode="$damperMode"/>
         </div>
     </div>
 </div>

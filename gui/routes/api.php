@@ -22,6 +22,10 @@ Route::post('/ahu/update', function (Request $request) {
         'pipeBurst'        => $request->input('pipeBurst', false),
         'pipeFrozen'        => $request->input('pipeFrozen', false),
         'beltSnapped'        => $request->input('beltSnapped', false),
+        'smokeAlarm'         => $request->input('smokeAlarm', false),
+        'fanFailureAlarm'    => $request->input('fanFailureAlarm', false),
+        'sensorFailureAlarm' => $request->input('sensorFailureAlarm', false),
+        'moldAlarm'          => $request->input('moldAlarm', false),
     ];
 
     Cache::put('ahu_stats', $stats, 60);

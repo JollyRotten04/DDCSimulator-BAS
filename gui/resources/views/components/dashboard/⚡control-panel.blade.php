@@ -15,8 +15,11 @@ new class extends Component
     public float $setCoolingValvePosition = 0;
     public float $setDamperPosition = 0;
 
-    public function mount($buildingMode, $alarms, $supplyFanSpeed, $coolingValvePosition, $damperPosition)
+    public function mount($buildingMode, $alarms, $supplyFanSpeed, $coolingValvePosition, $damperPosition, $supplyFanMode = 0, $valveMode = 0, $damperMode = 0)
     {
+        $this->selectedSupplyFanMode = $supplyFanMode;
+        $this->selectedValveControlMode = $valveMode;
+        $this->selectedDamperControlMode = $damperMode;
         $this->selectedBuildingMode = $buildingMode;
         $this->selectedSafetyOverrideModes = $alarms;
         $this->setSupplyFanSpeed = (float) $supplyFanSpeed;
