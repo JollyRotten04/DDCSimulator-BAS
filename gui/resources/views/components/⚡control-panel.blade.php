@@ -81,7 +81,6 @@ new class extends Component
     public function selectBuildingMode($mode) { 
         $this->selectedBuildingMode = $mode; 
         $this->dispatch('change-building-mode', $mode);
-        $this->dispatch('refresh-mode', mode: $mode);
     }
 };
 ?>

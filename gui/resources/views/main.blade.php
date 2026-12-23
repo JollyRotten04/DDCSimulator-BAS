@@ -24,7 +24,7 @@
 </head>
 <body class="overflow-hidden bg-white dark:bg-slate-900 transition-colors duration-700">
 
-    <livewire:dashboard-page />
+    <livewire:parent-page />
 
     @livewireScripts
 

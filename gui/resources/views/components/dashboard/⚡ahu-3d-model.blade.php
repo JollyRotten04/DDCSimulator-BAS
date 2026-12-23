@@ -1,37 +1,30 @@
 <?php
 
+use Livewire\Attributes\Reactive;
 use Livewire\Component;
-use Livewire\Attributes\On;
 
+// Centre panel of the dashboard: 3D view of the air handling unit with its live values
 new class extends Component
 {
-    public float $fanSpeed = 0.0;
-    public float $supplyTemp = 0.0;
-    public float $returnTemp = 0.0;
-    public float $damperPos = 0.0;
-    public float $cfm = 0.0;
-    public float $cooling = 0.0;
-    public float $heating = 0.0;
+    #[Reactive]
+    public float $supplyFanSpeed;
 
-    #[On('ahu-model-data-update')]
-    public function handleAhuDataUpdated(float $supplyFanSpeed, float $outdoorDampersPosition, float $coolingValvePosition)
-    {
-        // Log::info("Received AHU data update: Fan Speed = $supplyFanSpeed, Damper Position = $outdoorDampersPosition, Cooling Valve Position = $coolingValvePosition");
-        $this->fanSpeed  = $supplyFanSpeed;
-        $this->damperPos = $outdoorDampersPosition;
-        $this->cooling   = $coolingValvePosition;
-    }
+    #[Reactive]
+    public float $outdoorDampersPosition;
+
+    #[Reactive]
+    public float $coolingValvePosition;
 };
 ?>
 
-<div wire:poll.1s class="h-full">
+<div class="flex-1 min-h-0 overflow-hidden shadow-lg rounded-xl dark:shadow-xl">
     <div class="relative w-full h-full overflow-hidden bg-slate-950 rounded-2xl border border-slate-800">
         <div id="ahu-canvas" class="absolute inset-0" wire:ignore></div>
 
         <div id="ahu-status-cards" class="absolute top-4 inset-x-4 flex gap-4 pointer-events-none">
             <div class="p-2 bg-slate-900/80 backdrop-blur rounded-lg border border-slate-700">
                 <p class="text-xs text-slate-500 uppercase font-bold">Fan Status</p>
-                <p class="text-sm font-mono text-green-400" id="fan-speed-display">Fan Speed: {{ $fanSpeed }}%</p>
+                <p class="text-sm font-mono text-green-400" id="fan-speed-display">Fan Speed: {{ number_format($supplyFanSpeed, 1) }}%</p>
                 <p class="text-sm font-mono text-green-400" id="supply-temp-display">Supply Temp: 0.0 °F</p>
             </div>
 
@@ -42,13 +35,13 @@ new class extends Component
 
             <div class="p-2 bg-slate-900/80 backdrop-blur rounded-lg border border-slate-700">
                 <p class="text-xs text-slate-500 uppercase font-bold">Dampers</p>
-                <p class="text-sm font-mono text-green-400" id="damper-position-display">Damper Pos: {{ $damperPos }}%</p>
+                <p class="text-sm font-mono text-green-400" id="damper-position-display">Damper Pos: {{ number_format($outdoorDampersPosition, 1) }}%</p>
                 <p class="text-sm font-mono text-green-400" id="cfm-display">CFM: 0</p>
             </div>
 
             <div class="p-2 bg-slate-900/80 backdrop-blur rounded-lg border border-slate-700">
                 <p class="text-xs text-slate-500 uppercase font-bold">Coils</p>
-                <p class="text-sm font-mono text-blue-400" id="cooling-coil-display">Cooling: {{ $cooling }}%</p>
+                <p class="text-sm font-mono text-blue-400" id="cooling-coil-display">Cooling: {{ number_format($coolingValvePosition, 1) }}%</p>
                 <p class="text-sm font-mono text-red-400" id="heating-coil-display">Heating: 0.0%</p>
             </div>
         </div>
@@ -81,8 +74,7 @@ new class extends Component
         // much faster and they appear to flicker or turn backwards.
         const FULL_SPEED_ROTATION = 2;
 
-        let fanWheel       = null;
-        let currentFanSpeed = 0;
+        let fanWheel = null;
 
         // ── Renderer ──────────────────────────────────────────────────────────
         const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -191,25 +183,6 @@ new class extends Component
             (error) => console.error('GLB load error:', error)
         );
 
-        // ── Livewire event listener ───────────────────────────────────────────
-        // The grandparent dispatches positional args:
-        //   dispatch('ahu-model-data-update', $supplyFanSpeed, $outdoorDampersPosition, $coolingValvePosition)
-        //
-        // Livewire 3 sends these as an ordered array, so data[0], data[1], data[2].
-        window.addEventListener('ahu-model-data-update', (event) => {
-            const supplyFanSpeed         = event.detail[0] ?? 0;
-            const outdoorDampersPosition = event.detail[1] ?? 0;
-            const coolingValvePosition   = event.detail[2] ?? 0;
-
-            // console.log(`Received AHU data update: Fan Speed = ${supplyFanSpeed}%, Damper Position = ${outdoorDampersPosition}%, Cooling Valve Position = ${coolingValvePosition}%`);
-
-            currentFanSpeed = supplyFanSpeed;
-
-            document.getElementById('fan-speed-display').innerText       = `Fan Speed: ${supplyFanSpeed.toFixed(1)}%`;
-            document.getElementById('damper-position-display').innerText = `Damper Pos: ${outdoorDampersPosition.toFixed(1)}%`;
-            document.getElementById('cooling-coil-display').innerText    = `Cooling: ${coolingValvePosition.toFixed(1)}%`;
-        });
-
         // ── Resize handler ────────────────────────────────────────────────────
         // Watches the panel and cards, so layout changes count as well as window resizes
         const resizeObserver = new ResizeObserver(fitView);
@@ -219,11 +192,19 @@ new class extends Component
         // ── Render loop ───────────────────────────────────────────────────────
         const clock = new THREE.Clock();
         function animate() {
+            // Another tab replaced this view, so free the graphics memory instead of drawing unseen
+            if (!canvas.isConnected) {
+                resizeObserver.disconnect();
+                controls.dispose();
+                renderer.dispose();
+                renderer.forceContextLoss();
+                return;
+            }
             requestAnimationFrame(animate);
             const seconds = Math.min(clock.getDelta(), 0.1); // no jump after the tab was in the background
-            if (fanWheel && currentFanSpeed > 0) {
+            if (fanWheel && $wire.supplyFanSpeed > 0) {
                 // Clockwise from the front, so the top of the wheel moves towards the outlet
-                fanWheel.rotation.z += (currentFanSpeed / 100) * FULL_SPEED_ROTATION * seconds;
+                fanWheel.rotation.z += ($wire.supplyFanSpeed / 100) * FULL_SPEED_ROTATION * seconds;
             }
             controls.update();
             renderer.render(scene, camera);

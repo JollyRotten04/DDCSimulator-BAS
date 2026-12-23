@@ -3,6 +3,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Cache;
+use App\Support\AlarmLog;
 
 Route::post('/ahu/update', function (Request $request) {
     $stats = [
@@ -29,6 +30,7 @@ Route::post('/ahu/update', function (Request $request) {
     ];
 
     Cache::put('ahu_stats', $stats, 60);
+    AlarmLog::sync($stats);
 
     Log::info('AHU Update Received', $stats);
 
